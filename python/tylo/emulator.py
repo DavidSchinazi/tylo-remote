@@ -313,6 +313,7 @@ class PanelEmulator:
         if s.run_time_left_min is not None:
             b.integer(m.VAL_RUN_TIME_LEFT, s.run_time_left_min)
         b.boolean(m.BOOL_LIGHT, s.light)
+        b.integer(m.VAL_EXTERNAL_TEMPERATURE, m.c_to_wire(s.t_cur))
         b.presented_temperature(m.c_to_wire(s.t_cur))
         return b.to_bytes()
 

@@ -166,3 +166,27 @@ async def test_no_door_switch(ports):
     finally:
         await client.stop()
         await emu.stop()
+
+
+def test_panel_vectors():
+    """Panel datagrams shared with the firmware's host tests, and the state they should produce."""
+    for name, vec in json.loads(VECTORS.read_text())["panel"].items():
+        if name in ("announcement", "connect_reply_accepted"):
+            continue  # Covered by their own tests.
+        s = SaunaState()
+        s.apply(m.parse_sauna_to_external(bytes.fromhex(vec["hex"])))
+        j = s.to_json()
+        for key, want in vec["expect"].items():
+            got = j["favorites"][0]["name"] if key == "favorite0_name" else j[key]
+            assert got == want, (name, key)
+
+
+def test_temperature_follows_the_panels_filter_setting():
+    s = SaunaState()
+    b = m.PanelMessageBuilder().integer(m.VAL_EXTERNAL_TEMPERATURE, m.c_to_wire(40))
+    s.apply(m.parse_sauna_to_external(b.to_bytes()))
+    assert s.t_cur == 40.0  # Only the room temperature so far.
+    s.apply(m.parse_sauna_to_external(m.PanelMessageBuilder().presented_temperature(m.c_to_wire(38)).to_bytes()))
+    assert s.t_cur == 40.0  # Unfiltered by default, like the official app.
+    s.apply(m.parse_sauna_to_external(m.PanelMessageBuilder().user_settings(m.UNIT_CELSIUS, filtered=True).to_bytes()))
+    assert s.t_cur == 38.0

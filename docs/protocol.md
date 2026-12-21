@@ -31,7 +31,9 @@ wrapped in an `ExternalToSauna` message and replies in `SaunaToExternal`. Each h
 set.
 
 1. **Login.** The client sends `connect_request` with a profile (20 = phone app, what the official
-   app uses; 30 = home automation), the PIN if the panel has one, and a name and version for itself.
+   app uses; 30 = home automation), the PIN, and a name and version for itself. The PIN field is
+   always sent: a panel whose owner never set a PIN has the factory default, and the official app
+   sends `0000` unless the user enters another one.
    Setting `understands_door_switch_reject` tells the panel we can handle the "no door switch" answer.
 2. The panel answers `connect_reply` with a status:
    - 10: accepted. The reply also has the keepalive timeout and the "connection lost" timeout, in
@@ -44,10 +46,12 @@ set.
 3. **Keepalive.** The client sends `keep_alive` with an increasing sequence number about every half
    keepalive timeout. The panel echoes it. If the panel hears nothing for its timeout, it drops the
    session; if the client hears nothing for the lost timeout, it should discover the panel again.
-4. **State.** After login, the client sends `general_command` 3 ("send everything"). The panel
-   answers with a burst of messages: integer and boolean values, user settings, the current
+4. **State.** Right after accepting the login, the panel sends a burst of messages: integer and boolean values, user settings, the current
    temperature, sauna state, the 8 favourites, the calendar programs and any errors. After that the
-   panel pushes each change as it happens.
+   panel pushes each change as it happens. `general_command` 3 asks for the whole burst again
+   (tylo-remote sends it after login to be safe). The official app instead sends commands 2, 4 and 5,
+   which ask for lookup tables (supported characters, humidity and temperature limits) that
+   tylo-remote doesn't need.
 5. If the panel no longer knows the client (for example after the panel restarted), it answers any
    message with `no_connection`. The client logs in again.
 
@@ -58,6 +62,7 @@ set.
 | Key | Meaning |
 | --- | --- |
 | integer 10 | Target temperature |
+| integer 12 | Room temperature, unfiltered |
 | integer 13 / 14 | Lowest / highest allowed target temperature |
 | integer 17 | Bath time ("stop after"), minutes |
 | integer 18 | Longest allowed bath time |
@@ -66,10 +71,15 @@ set.
 | boolean 10 | Light on |
 | boolean 15 | Door switch connected |
 
-Other messages: `user_settings` (temperature unit: 10 Celsius, 11 Fahrenheit; the values on the wire
-are always Celsius ninths), `presented_value` (current temperature), `sauna_state` (10 off, 11 on,
+Other messages: `user_settings` (field 1, temperature unit: 10 Celsius, 11 Fahrenheit, though the
+values on the wire are always Celsius ninths; field 2, temperature display: 10 filtered,
+11 unfiltered), `presented_value` (the filtered, smoothed temperature), `sauna_state` (10 off, 11 on,
 12 standby, plus the panel's clock), `favorite` (index 0–7, valid, name, temperature, bath time,
 light), `calendar_program` (see below) and `error` (index, code, time raised, acknowledged).
+
+**Which temperature to show:** the official app shows the unfiltered room temperature (integer 12)
+unless the panel's display setting is "filtered", in which case it shows `presented_value`.
+tylo-remote does the same, falling back to whichever value it has.
 
 ## Commands (client to panel)
 

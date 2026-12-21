@@ -1,7 +1,7 @@
 {
   "_comment": "Byte-exact protocol vectors shared by python/tests and firmware/test. Synthetic: built from our own encoder, not captured from a real panel.",
   "client": {
-    "connect_no_pin": "c23e22081428742879286c286f282d28722865286d286f287428653031302e30303a025001",
+    "connect_no_pin": "c23e28081412043030303028742879286c286f282d28722865286d286f287428653031302e30303a025001",
     "connect_pin": "c23e28081412043132333428742879286c286f282d28722865286d286f287428653031302e30303a025001",
     "keep_alive_7": "d23e020807",
     "send_state": "8241020803",
@@ -43,6 +43,18 @@
         "system_id": "0b9f3f0e-1111-2222-3333-444455556666",
         "port": 42156,
         "name": "Sauna"
+      }
+    },
+    "room_temperature": {
+      "hex": "a27e04080a100bd27d05080c10ef03f27e0308c203",
+      "expect": {
+        "t_cur": 55.0
+      }
+    },
+    "filtered_temperature": {
+      "hex": "a27e04080a100ad27d05080c10ef03f27e0308c203",
+      "expect": {
+        "t_cur": 50.0
       }
     }
   }

@@ -11,7 +11,7 @@ server:
 devices:
   sauna1:
     token: "replace-with-output-of-tylo-config-gen-token"
-    pin: ""                          # Panel PIN, 4 digits. Empty if the panel has none.
+    pin: ""                          # Panel PIN, 4 digits. Empty sends the factory default 0000.
     # profile: 20                    # Client profile sent to the panel (20 = phone app, 30 = home automation).
     # panel_host: 192.168.1.50       # Panel IP. Leave unset to discover it by broadcast (recommended).
     # server_url: ws://192.168.1.10:8780   # Override for bench testing against `make dev` on your laptop.

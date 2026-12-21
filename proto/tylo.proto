@@ -55,7 +55,7 @@ message AnnouncementRequest {
 
 message ConnectRequest {
   optional Profile profile = 1;
-  optional string pin = 2;                      // Four digits. Omitted when the panel has no PIN.
+  optional string pin = 2;                      // Four digits. Always sent; factory default "0000".
   repeated uint32 device_description = 3;       // UTF-16.
   repeated uint32 device_version = 4;           // UTF-16.
   repeated uint32 application_description = 5;  // UTF-16.
@@ -132,7 +132,7 @@ message ConnectReply {
 }
 
 message IntegerValue {
-  // 10 = target temperature, 13 = lower limit, 14 = upper limit (1/9 °C),
+  // 10 = target temperature, 12 = room temperature (unfiltered), 13 = lower limit, 14 = upper limit (1/9 °C),
   // 17 = bath time, 18 = max bath time, 22 = run time left, 23 = time until start allowed (minutes).
   optional uint32 key = 1;
   optional uint32 value = 2;
@@ -144,11 +144,12 @@ message BooleanValue {
 }
 
 message UserSettings {
-  optional uint32 temperature_unit = 1;  // 10 = Celsius, 11 = Fahrenheit.
+  optional uint32 temperature_unit = 1;          // 10 = Celsius, 11 = Fahrenheit.
+  optional uint32 temperature_presentation = 2;  // 10 = show filtered (PresentedValue), 11 = unfiltered (IntegerValue 12).
 }
 
 message PresentedValue {
-  optional uint32 temperature = 1;  // Current room temperature, 1/9 °C.
+  optional uint32 temperature = 1;  // Filtered (smoothed) room temperature, 1/9 °C.
   optional uint32 humidity = 2;
 }
 

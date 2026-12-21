@@ -98,7 +98,8 @@ struct PanelUpdate {
   std::map<uint32_t, uint32_t> integers;
   std::map<uint32_t, bool> booleans;
   std::optional<uint32_t> temperature_unit;
-  std::optional<uint32_t> current_temperature;  // Wire units.
+  std::optional<bool> temperature_filtered;     // User setting: show the smoothed temperature.
+  std::optional<uint32_t> current_temperature;  // presented_value (smoothed), wire units.
   std::optional<uint32_t> state;
   std::vector<Favorite> favorites;
   std::vector<CalendarProgram> calendar;
@@ -113,7 +114,11 @@ struct SaunaState {
   std::string name;
   std::optional<uint32_t> mode;
   bool fahrenheit = false;
+  // t_cur is what the official app would show: the smoothed value when the panel's "filtered"
+  // setting is on, else the raw room temperature, falling back to whichever we have.
   std::optional<float> t_cur, t_set, t_min, t_max;
+  std::optional<float> t_room, t_smoothed;
+  bool temperature_filtered = false;
   std::optional<bool> light;
   std::optional<uint32_t> bath_time_min, max_bath_time_min, run_time_left_min, time_to_allowed_start_min;
   std::optional<bool> door_switch;
@@ -127,6 +132,7 @@ struct SaunaState {
 
 // Client -> panel messages.
 Bytes BuildAnnouncementRequest(uint32_t profile = kProfileSmartPhoneApp);
+// An empty `pin` sends the factory default "0000", like the official app: the field is mandatory.
 Bytes BuildConnectRequest(const std::string& pin, uint32_t profile, const std::string& app_version);
 Bytes BuildDisconnectRequest();
 Bytes BuildKeepAlive(uint32_t seq);

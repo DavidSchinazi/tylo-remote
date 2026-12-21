@@ -60,6 +60,7 @@ REQ_START_FAVORITE = 16
 
 # Integer keys, panel -> client.
 VAL_TARGET_TEMPERATURE = 10
+VAL_EXTERNAL_TEMPERATURE = 12  # Room temperature, unfiltered.
 VAL_LOWER_LIMIT_TEMPERATURE = 13
 VAL_UPPER_LIMIT_TEMPERATURE = 14
 VAL_BATH_TIME = 17
@@ -80,6 +81,8 @@ STATE_VALUES = {"off": STATE_OFF, "on": STATE_ON, "standby": STATE_STANDBY}
 
 UNIT_CELSIUS = 10
 UNIT_FAHRENHEIT = 11
+TEMP_PRESENTATION_FILTERED = 10
+TEMP_PRESENTATION_DIRECT = 11
 
 NUM_FAVORITES = 8
 
@@ -150,6 +153,9 @@ def parse_announcement_request(data: bytes) -> int | None:
 # Client -> panel.
 
 
+DEFAULT_PIN = "0000"
+
+
 def connect_request(
     pin: str | None,
     profile: int = PROFILE_SMART_PHONE_APP,
@@ -157,8 +163,9 @@ def connect_request(
     app_version: str | None = None,
 ) -> bytes:
     inner = Writer().uint(1, profile)
-    if pin:  # Panels without a PIN expect the field to be absent.
-        inner.string(2, pin)
+    # The PIN is mandatory: a panel without a configured PIN uses the factory default, and the
+    # official app sends "0000" unless told otherwise.
+    inner.string(2, pin or DEFAULT_PIN)
     inner.utf16(5, app_description).utf16(6, app_version)
     inner.message(7, Writer().bool(10, True))
     return Writer().message(E2S_CONNECT_REQUEST, inner).to_bytes()
@@ -320,6 +327,7 @@ class PanelUpdate:
     integers: dict[int, int] = field(default_factory=dict)
     booleans: dict[int, bool] = field(default_factory=dict)
     temperature_unit: int | None = None
+    temperature_filtered: bool | None = None  # User setting: show the smoothed temperature.
     current_temperature: int | None = None  # wire units
     state: int | None = None
     panel_time: int | None = None
@@ -357,6 +365,8 @@ def parse_sauna_to_external(data: bytes) -> PanelUpdate:
     us = m.message(S2E_USER_SETTINGS)
     if us is not None:
         u.temperature_unit = us.uint(1)
+        if us.uint(2) is not None:
+            u.temperature_filtered = us.uint(2) == TEMP_PRESENTATION_FILTERED
     pv = m.message(S2E_PRESENTED_VALUE)
     if pv is not None:
         u.current_temperature = pv.uint(1)
@@ -467,8 +477,9 @@ class PanelMessageBuilder:
         self._w.message(S2E_BOOLEAN_VALUE, Writer().uint(1, key).uint(2, int(value)))
         return self
 
-    def user_settings(self, temperature_unit: int) -> PanelMessageBuilder:
-        self._w.message(S2E_USER_SETTINGS, Writer().uint(1, temperature_unit))
+    def user_settings(self, temperature_unit: int, filtered: bool = False) -> PanelMessageBuilder:
+        presentation = TEMP_PRESENTATION_FILTERED if filtered else TEMP_PRESENTATION_DIRECT
+        self._w.message(S2E_USER_SETTINGS, Writer().uint(1, temperature_unit).uint(2, presentation))
         return self
 
     def presented_temperature(self, wire_value: int) -> PanelMessageBuilder:

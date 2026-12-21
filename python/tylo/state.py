@@ -14,7 +14,10 @@ class SaunaState:
     board_type: int | None = None
     mode: str | None = None
     unit: str = "C"
-    t_cur: float | None = None
+    t_cur: float | None = None  # What the official app would show; see _update_t_cur().
+    t_room: float | None = None  # Unfiltered room temperature (integer value 12).
+    t_smoothed: float | None = None  # Filtered temperature (presented_value).
+    temperature_filtered: bool | None = None
     t_set: float | None = None
     t_min: float | None = None
     t_max: float | None = None
@@ -58,8 +61,18 @@ class SaunaState:
             self.door_switch = u.booleans[m.BOOL_DOOR_SWITCH_CONNECTED]
         if u.temperature_unit is not None:
             self.unit = "F" if u.temperature_unit == m.UNIT_FAHRENHEIT else "C"
+        if m.VAL_EXTERNAL_TEMPERATURE in ints:
+            self.t_room = m.wire_to_c(ints[m.VAL_EXTERNAL_TEMPERATURE])
         if u.current_temperature is not None:
-            self.t_cur = m.wire_to_c(u.current_temperature)
+            self.t_smoothed = m.wire_to_c(u.current_temperature)
+        if u.temperature_filtered is not None:
+            self.temperature_filtered = u.temperature_filtered
+        # Like the official app: the smoothed value when the panel's "filtered" setting is on,
+        # otherwise the raw room temperature. Fall back to whichever one we have.
+        if self.temperature_filtered and self.t_smoothed is not None or self.t_room is None:
+            self.t_cur = self.t_smoothed
+        else:
+            self.t_cur = self.t_room
         if u.state is not None:
             self.mode = m.STATE_NAMES.get(u.state, f"state_{u.state}")
         for fav in u.favorites:

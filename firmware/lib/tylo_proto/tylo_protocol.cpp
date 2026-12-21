@@ -34,6 +34,7 @@ constexpr uint32_t kReqBathTime = 14;
 constexpr uint32_t kReqStartFavorite = 16;
 
 constexpr uint32_t kValTargetTemperature = 10;
+constexpr uint32_t kValExternalTemperature = 12;
 constexpr uint32_t kValLowerLimit = 13;
 constexpr uint32_t kValUpperLimit = 14;
 constexpr uint32_t kValBathTime = 17;
@@ -44,6 +45,7 @@ constexpr uint32_t kValTimeToAllowedStart = 23;
 constexpr uint32_t kBoolLight = 10;
 constexpr uint32_t kBoolDoorSwitch = 15;
 constexpr uint32_t kUnitFahrenheit = 11;
+constexpr uint32_t kTempPresentationFiltered = 10;
 
 // Collects a repeated uint32 field (packed or unpacked) while iterating.
 void CollectUints(const pb::Field& f, std::vector<uint32_t>* out) {
@@ -194,6 +196,7 @@ bool ParsePanelMessage(const uint8_t* data, size_t len, PanelUpdate* out) {
       case kS2EUserSettings:
         while (inner.Next(&g)) {
           if (g.number == 1) { out->temperature_unit = static_cast<uint32_t>(g.value); }
+          if (g.number == 2) { out->temperature_filtered = g.value == kTempPresentationFiltered; }
         }
         break;
       case kS2EPresentedValue:
@@ -278,7 +281,10 @@ bool SaunaState::Apply(const PanelUpdate& u) {
     set(door_switch, std::optional<bool>(it->second));
   }
   if (u.temperature_unit) { set(fahrenheit, *u.temperature_unit == kUnitFahrenheit); }
-  if (u.current_temperature) { set(t_cur, std::optional<float>(WireToCelsius(*u.current_temperature))); }
+  if (auto v = integer(kValExternalTemperature)) { set(t_room, std::optional<float>(WireToCelsius(*v))); }
+  if (u.current_temperature) { set(t_smoothed, std::optional<float>(WireToCelsius(*u.current_temperature))); }
+  if (u.temperature_filtered) { set(temperature_filtered, *u.temperature_filtered); }
+  set(t_cur, (temperature_filtered && t_smoothed) || !t_room ? t_smoothed : t_room);
   if (u.state) { set(mode, u.state); }
   for (const Favorite& fav : u.favorites) {
     if (fav.index >= favorites.size()) { continue; }
@@ -317,7 +323,7 @@ Bytes BuildAnnouncementRequest(uint32_t profile) {
 Bytes BuildConnectRequest(const std::string& pin, uint32_t profile, const std::string& app_version) {
   pb::Writer inner;
   inner.Uint(1, profile);
-  if (!pin.empty()) { inner.String(2, pin); }
+  inner.String(2, pin.empty() ? "0000" : pin);
   inner.Utf16(5, "tylo-remote");
   if (!app_version.empty()) { inner.Utf16(6, app_version); }
   pb::Writer features;

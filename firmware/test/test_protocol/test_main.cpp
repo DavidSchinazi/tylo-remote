@@ -93,6 +93,21 @@ void test_state_update() {
   TEST_ASSERT_EQUAL_STRING("Evening", s.favorites[0]->name.c_str());
 }
 
+static float TCurOf(const char* hex) {
+  Bytes b = Unhex(hex);
+  tylo::PanelUpdate u;
+  TEST_ASSERT_TRUE(tylo::ParsePanelMessage(b.data(), b.size(), &u));
+  tylo::SaunaState s;
+  s.Apply(u);
+  TEST_ASSERT_TRUE(s.t_cur.has_value());
+  return *s.t_cur;
+}
+
+void test_temperature_follows_filter_setting() {
+  TEST_ASSERT_EQUAL_FLOAT(55.0f, TCurOf(kPanel_room_temperature));
+  TEST_ASSERT_EQUAL_FLOAT(50.0f, TCurOf(kPanel_filtered_temperature));
+}
+
 void test_malformed_input() {
   const uint8_t truncated[] = {0x0a, 0x05, 'a', 'b'};
   tylo::PanelUpdate u;
@@ -113,6 +128,7 @@ int main() {
   RUN_TEST(test_parse_announcement);
   RUN_TEST(test_parse_connect_reply);
   RUN_TEST(test_state_update);
+  RUN_TEST(test_temperature_follows_filter_setting);
   RUN_TEST(test_malformed_input);
   RUN_TEST(test_utf16_roundtrip);
   return UNITY_END();
