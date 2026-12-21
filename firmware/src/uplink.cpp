@@ -9,6 +9,7 @@
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_websocket_client.h"
 #include "freertos/FreeRTOS.h"
@@ -24,6 +25,9 @@ namespace {
 constexpr char kTag[] = "uplink";
 constexpr int64_t kHeartbeatUs = 60'000'000;
 constexpr int64_t kCoalesceUs = 200'000;
+// Last resort if we somehow stay cut off from the server with Wi-Fi up: reboot. That clears any
+// stuck state, and after a bad update it also makes the bootloader roll back.
+constexpr int64_t kRebootWithoutServerUs = 30LL * 60 * 1'000'000;
 
 esp_websocket_client_handle_t gClient = nullptr;
 volatile bool gConnected = false;
@@ -331,13 +335,21 @@ void Task(void*) {
   // Start the WebSocket once Wi-Fi is up; after that it reconnects on its own.
   while (!wifi::IsConnected()) { vTaskDelay(pdMS_TO_TICKS(200)); }
   esp_websocket_client_start(gClient);
+  int64_t last_connected = esp_timer_get_time();
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(100));
+    int64_t now = esp_timer_get_time();
     if (!gConnected) {
       said_hello = false;
+      if (!wifi::IsConnected()) {
+        last_connected = now;  // A Wi-Fi outage is Wi-Fi's business; it reconnects on its own.
+      } else if (now - last_connected > kRebootWithoutServerUs) {
+        ESP_LOGE(kTag, "no server connection for 30 minutes; rebooting");
+        esp_restart();
+      }
       continue;
     }
-    int64_t now = esp_timer_get_time();
+    last_connected = now;
     if (!said_hello) {
       cJSON* hello = NewMessage("hello");
       cJSON_AddStringToObject(hello, "fw", esp_app_get_description()->version);
@@ -370,6 +382,8 @@ void Start() {
   cfg.network_timeout_ms = 15000;
   cfg.ping_interval_sec = 20;
   cfg.pingpong_timeout_sec = 60;
+  // Without this the client stops for good when the server closes cleanly, e.g. on a redeploy.
+  cfg.enable_close_reconnect = true;
   cfg.buffer_size = 2048;
   cfg.task_stack = 6144;
   gClient = esp_websocket_client_init(&cfg);
