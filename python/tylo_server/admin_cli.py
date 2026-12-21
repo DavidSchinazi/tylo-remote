@@ -95,6 +95,9 @@ def main() -> None:
             print(
                 f"device {d['device']}: {'online' if d['online'] else 'offline'}, fw {d.get('fw')}, panel {(d.get('panel') or {}).get('phase')}"
             )
+            if ota := d.get("ota"):
+                extra = ", ".join(str(x) for x in (ota.get("progress") and f"{ota['progress']}%", ota.get("detail")) if x)
+                print(f"  update to {ota.get('version')}: {ota.get('status')}" + (f" ({extra})" if extra else ""))
         for li in st["links"]:
             print(f"link {li['label']!r}: {'revoked' if li['revoked'] else 'active'}, last used {li['last_used'] or 'never'}")
         for f in st["firmware"]:
