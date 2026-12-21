@@ -1,0 +1,49 @@
+{
+  "_comment": "Byte-exact protocol vectors shared by python/tests and firmware/test. Synthetic: built from our own encoder, not captured from a real panel.",
+  "client": {
+    "connect_no_pin": "c23e22081428742879286c286f282d28722865286d286f287428653031302e30303a025001",
+    "connect_pin": "c23e28081412043132333428742879286c286f282d28722865286d286f287428653031302e30303a025001",
+    "keep_alive_7": "d23e020807",
+    "send_state": "8241020803",
+    "state_on": "c24302500b",
+    "state_off": "c24302500a",
+    "target_80": "d24105080a10d005",
+    "bath_time_90": "d24104080e105a",
+    "light_on": "a24204080a1001",
+    "start_favorite_2": "d2410408101002",
+    "announcement_request": "0814",
+    "save_favorite": "f242110803100118451876186528fd0530783801"
+  },
+  "panel": {
+    "connect_reply_accepted": {
+      "hex": "827d64080a122430623966336630652d313131312d323232322d333333332d3434343435353535363636361828200a281e3025385338613875386e38614843486f486e48744872486f486c482048504861486e4865486c5065506d5075506c50615074506f5072",
+      "expect": {
+        "status": 10,
+        "system_id": "0b9f3f0e-1111-2222-3333-444455556666",
+        "keepalive_timeout_s": 10,
+        "lost_timeout_s": 30
+      }
+    },
+    "state_update": {
+      "hex": "92800107580b68959aef3ad27d05080a10d005d27d040811105ad27d040816104bda7d04080a1001f27e0308b004a27e02080ac27f1908001001184518761865186e1869186e186728d00530783801",
+      "expect": {
+        "mode": "on",
+        "t_set": 80.0,
+        "bath_time_min": 90,
+        "run_time_left_min": 75,
+        "light": true,
+        "t_cur": 62.2,
+        "unit": "C",
+        "favorite0_name": "Evening"
+      }
+    },
+    "announcement": {
+      "hex": "0a2430623966336630652d313131312d323232322d333333332d34343434353535353636363610acc90218282025285328612875286e2861320208013814",
+      "expect": {
+        "system_id": "0b9f3f0e-1111-2222-3333-444455556666",
+        "port": 42156,
+        "name": "Sauna"
+      }
+    }
+  }
+}

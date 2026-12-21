@@ -1,0 +1,22 @@
+# Copy to config.local.yaml (gitignored) and fill in. This is the only file with private settings:
+# it configures both the server (via `make deploy`) and the firmware (via firmware/config_from_yaml.py).
+
+server:
+  domain: sauna.example.com          # Public hostname; your HTTPS front door proxies it to the container.
+  ssh: user@server.example.com       # Where `make deploy` runs Docker (docker --host ssh://...).
+  listen: 127.0.0.1:8780             # Host address the container's plain-HTTP port is published on.
+  # data_dir: ~/tylo-remote-data     # On the server: state.yaml, audit log, firmware images.
+  admin_password: "change-me-please" # Admin login for /admin and `tylo-admin`.
+
+devices:
+  sauna1:
+    token: "replace-with-output-of-tylo-config-gen-token"
+    pin: ""                          # Panel PIN, 4 digits. Empty if the panel has none.
+    # profile: 20                    # Client profile sent to the panel (20 = phone app, 30 = home automation).
+    # panel_host: 192.168.1.50       # Panel IP. Leave unset to discover it by broadcast (recommended).
+    # server_url: ws://192.168.1.10:8780   # Override for bench testing against `make dev` on your laptop.
+    wifi:                            # Tried in order of signal strength; list every network it may see.
+      - ssid: "my-home-network"
+        password: "..."
+      - ssid: "installation-site-network"
+        password: "..."

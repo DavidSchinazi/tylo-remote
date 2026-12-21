@@ -1,0 +1,31 @@
+# Private, never commit (see docs/privacy.md)
+PLAN.md
+config.local.yaml
+.private-denylist
+*.pcap
+*.pcapng
+captures/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+
+# Server runtime data
+data/
+
+# Firmware
+firmware/.pio/
+firmware/src/generated/
+firmware/version.txt
+firmware/sdkconfig.*
+!firmware/sdkconfig.defaults
+firmware/managed_components/
+firmware/dependencies.lock
+
+.DS_Store
+.deploy.env
+firmware/test/test_protocol/vectors.h

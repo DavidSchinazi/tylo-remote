@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run ruff check python tools
+      - run: uv run ruff format --check python tools
+      - run: uv run pytest -q
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio
+          key: pio-${{ hashFiles('firmware/platformio.ini', 'firmware/sdkconfig.defaults', 'firmware/src/idf_component.yml') }}
+      - run: pip install platformio pyyaml
+      - name: Host tests
+        working-directory: firmware
+        run: pio test -e native
+      - name: Build (with config.example.yaml)
+        working-directory: firmware
+        run: pio run -e atom_matrix
+      - name: clang-format
+        run: clang-format --dry-run --Werror firmware/src/*.cpp firmware/src/*.h firmware/lib/tylo_proto/*.cpp firmware/lib/tylo_proto/*.h

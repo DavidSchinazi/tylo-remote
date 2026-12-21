@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Sauna">
+  <title>Sauna</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="app">
+    <div id="banner" class="banner hidden"></div>
+
+    <!-- Home -->
+    <section id="tab-home" class="tab active">
+      <div class="power" role="group" aria-label="Sauna power">
+        <button id="btn-off" class="seg" aria-label="Off"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+        <button id="btn-on" class="seg" aria-label="On"><svg viewBox="0 0 24 24"><line x1="12" y1="4" x2="12" y2="20"/></svg></button>
+      </div>
+      <div class="hero">
+        <div class="temp"><span id="t-cur">–</span><sup id="t-unit">°C</sup></div>
+        <div id="hero-sub" class="hero-sub"></div>
+      </div>
+    </section>
+
+    <!-- Settings (thermometer) -->
+    <section id="tab-settings" class="tab">
+      <button class="row" id="row-temp"><span>Temperature</span><span class="value"><span id="v-temp">–</span><i class="chev"></i></span></button>
+      <button class="row" id="row-time"><span>Stop after</span><span class="value"><span id="v-time">–</span><i class="chev"></i></span></button>
+      <button class="row center" id="row-save-fav">Save as favorite</button>
+      <div class="row plain">
+        <span>Lighting</span>
+        <label class="switch"><input type="checkbox" id="sw-light"><span></span></label>
+      </div>
+    </section>
+
+    <!-- Favorites -->
+    <section id="tab-favorites" class="tab">
+      <div id="fav-list"></div>
+      <p class="empty hidden" id="fav-empty">No favorites yet. Use “Save as favorite” on the settings tab.</p>
+    </section>
+
+    <!-- Calendar (read-only) -->
+    <section id="tab-calendar" class="tab">
+      <div id="cal-list"></div>
+      <p class="empty hidden" id="cal-empty">No scheduled programs.</p>
+      <p class="note">Schedules are edited on the sauna’s own panel.</p>
+    </section>
+
+    <!-- Status -->
+    <section id="tab-status" class="tab">
+      <div class="row plain"><span>Server</span><span class="value" id="st-server">–</span></div>
+      <div class="row plain"><span>Sauna bridge</span><span class="value" id="st-bridge">–</span></div>
+      <div class="row plain"><span>Sauna panel</span><span class="value" id="st-panel">–</span></div>
+      <div class="row plain"><span>Door switch</span><span class="value" id="st-door">–</span></div>
+      <div class="row plain"><span>Bridge firmware</span><span class="value" id="st-fw">–</span></div>
+      <div class="row plain"><span>Wi-Fi signal</span><span class="value" id="st-rssi">–</span></div>
+      <a class="row center hidden" id="admin-link" href="/admin">Admin</a>
+    </section>
+
+    <!-- Picker sheet (temperature / stop after / save favorite) -->
+    <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+      <div class="sheet-head"><button id="sheet-cancel" class="link">Cancel</button><span id="sheet-title"></span><button id="sheet-done" class="link strong">Done</button></div>
+      <div id="sheet-body"></div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <nav class="tabbar">
+      <button data-tab="home" class="active" aria-label="Home"><svg viewBox="0 0 32 32"><path d="M4 15 16 5l12 10"/><path d="M7 13v14h18V13"/><path d="M13 27v-8h6v8"/></svg></button>
+      <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 32 32"><path d="M13 5a3 3 0 0 1 6 0v13.5a6 6 0 1 1-6 0z"/><circle cx="16" cy="23" r="2.2"/><path d="M24 6h5M26.5 3.5v5M24 12h5"/></svg></button>
+      <button data-tab="favorites" aria-label="Favorites"><svg viewBox="0 0 32 32"><path d="M16 27S4 19.5 4 11.5A6.5 6.5 0 0 1 16 8a6.5 6.5 0 0 1 12 3.5C28 19.5 16 27 16 27z"/></svg></button>
+      <button data-tab="calendar" aria-label="Calendar"><svg viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="21" rx="1.5"/><path d="M4 13h24M10 4v6M22 4v6"/></svg></button>
+      <button data-tab="status" aria-label="Status"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="4.5"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/><circle cx="16" cy="16" r="9"/></svg></button>
+    </nav>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
