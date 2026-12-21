@@ -92,5 +92,7 @@ Every command is written to the audit log with who sent it.
 The admin uploads an ESP-IDF app image (`firmware.bin`); the server reads its version from the app
 descriptor. "Install" sends `ota` to the bridge, which downloads `/fw/<file>` with its bearer token,
 checks the version and the image, writes it to the spare slot and reboots. The new image has to stay
-connected to the server for a minute before it marks itself good. If it crashes or can't reach the
+connected to the server for a minute before it marks itself good. The server shows the update as
+`requested`, then the bridge's own statuses, then `done` once the bridge reconnects running the new
+version (or `failed`, with a reason). If it crashes or can't reach the
 server within 15 minutes, the bootloader goes back to the previous image.

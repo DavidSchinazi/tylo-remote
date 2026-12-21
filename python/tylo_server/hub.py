@@ -134,6 +134,10 @@ class Hub:
                 await dev.ws.close(code=4000)
         dev.ws = ws
         dev.connected_since = dev.last_seen = time.time()
+        if dev.ota and dev.ota.get("status") == "requested":
+            # The request went to a connection that was already dead (the bridge had silently
+            # dropped off and is only now back): it never started.
+            dev.ota = {**dev.ota, "status": "failed", "detail": "the bridge reconnected before starting; try again"}
         self.audit.write("device_connected", device=name)
         await self.broadcast(dev.to_json())
 
@@ -167,6 +171,10 @@ class Hub:
             await self.broadcast(dev.to_json(), admin_only=False)
         elif kind == "hello":
             dev.fw = msg.get("fw", dev.fw)
+            ota = dev.ota or {}
+            if ota.get("status") in ("requested", "starting", "downloading", "rebooting") and dev.fw == ota.get("version"):
+                dev.ota = {**ota, "status": "done", "detail": None, "progress": None}
+                self.audit.write("ota_status", device=name, status="done", version=dev.fw)
             await self.broadcast(dev.to_json())
         elif kind == "log":
             log.info("[%s] %s", name, msg.get("msg"))

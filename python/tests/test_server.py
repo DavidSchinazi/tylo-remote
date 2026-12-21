@@ -167,3 +167,36 @@ def test_login_refused_over_http_in_production(tmp_path):
         res = c.post("/admin/login", data={"password": PASSWORD})
         assert res.status_code == 400
         assert "tylo_admin" not in res.cookies
+
+
+def test_ota_finishes_when_the_bridge_returns_with_the_new_version(client):
+    client.post(
+        "/admin/api/firmware", content=fake_image("0.3.0"), headers={**basic(), "Content-Type": "application/octet-stream"}
+    )
+    bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
+    with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        dev.send_json({"type": "hello", "fw": "0.2.0"})
+        assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic()).status_code == 200
+        dev.receive_json()
+        dev.send_json({"type": "ota_status", "status": "rebooting", "version": "0.3.0"})
+    with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        dev.send_json({"type": "hello", "fw": "0.3.0"})
+        dev.send_json({"type": "state", "state": {}, "panel": {}})  # Round trip so the hello is processed.
+        status = client.get("/admin/api/status", headers=basic()).json()
+    assert status["devices"][0]["ota"]["status"] == "done"
+
+
+def test_ota_lost_on_a_dead_connection_is_reported(client):
+    client.post(
+        "/admin/api/firmware", content=fake_image("0.3.0"), headers={**basic(), "Content-Type": "application/octet-stream"}
+    )
+    bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
+    with client.websocket_connect("/ws/device", headers=bearer) as old:
+        old.send_json({"type": "hello", "fw": "0.2.0"})
+        assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic()).status_code == 200
+        # The bridge rebooted without the server noticing; it comes back on a new connection.
+        with client.websocket_connect("/ws/device", headers=bearer) as new:
+            new.send_json({"type": "hello", "fw": "0.2.0"})
+            new.send_json({"type": "state", "state": {}, "panel": {}})
+            ota = client.get("/admin/api/status", headers=basic()).json()["devices"][0]["ota"]
+    assert ota["status"] == "failed" and "reconnected" in ota["detail"]
