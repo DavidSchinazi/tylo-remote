@@ -175,6 +175,11 @@ class Hub:
             if ota.get("status") in ("requested", "starting", "downloading", "rebooting") and dev.fw == ota.get("version"):
                 dev.ota = {**ota, "status": "done", "detail": None, "progress": None}
                 self.audit.write("ota_status", device=name, status="done", version=dev.fw)
+            elif ota.get("status") == "rebooting" and dev.fw != ota.get("version"):
+                # It rebooted into the new image, which never got far enough to keep itself.
+                detail = f"the bridge rolled back to {dev.fw}"
+                dev.ota = {**ota, "status": "failed", "detail": detail, "progress": None}
+                self.audit.write("ota_status", device=name, status="failed", version=ota.get("version"), detail=detail)
             await self.broadcast(dev.to_json())
         elif kind == "log":
             log.info("[%s] %s", name, msg.get("msg"))

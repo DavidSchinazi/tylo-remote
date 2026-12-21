@@ -200,3 +200,20 @@ def test_ota_lost_on_a_dead_connection_is_reported(client):
             new.send_json({"type": "state", "state": {}, "panel": {}})
             ota = client.get("/admin/api/status", headers=basic()).json()["devices"][0]["ota"]
     assert ota["status"] == "failed" and "reconnected" in ota["detail"]
+
+
+def test_ota_rollback_is_reported(client):
+    client.post(
+        "/admin/api/firmware", content=fake_image("0.3.0"), headers={**basic(), "Content-Type": "application/octet-stream"}
+    )
+    bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
+    with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        dev.send_json({"type": "hello", "fw": "0.2.0"})
+        client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic())
+        dev.receive_json()
+        dev.send_json({"type": "ota_status", "status": "rebooting", "version": "0.3.0"})
+    with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        dev.send_json({"type": "hello", "fw": "0.2.0"})  # Back on the old version.
+        dev.send_json({"type": "state", "state": {}, "panel": {}})
+        ota = client.get("/admin/api/status", headers=basic()).json()["devices"][0]["ota"]
+    assert ota["status"] == "failed" and "rolled back to 0.2.0" in ota["detail"]
