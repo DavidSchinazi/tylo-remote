@@ -72,6 +72,7 @@ class Device:
     panel: dict | None = None
     fw: str | None = None
     rssi: int | None = None
+    sys: dict | None = None  # Bridge health: uptime_s, heap_free, heap_min, reset_reason.
     ota: dict | None = None
     connected_since: float | None = None
     last_seen: float | None = None
@@ -89,6 +90,7 @@ class Device:
             "panel": self.panel,
             "fw": self.fw,
             "rssi": self.rssi,
+            "sys": self.sys,
             "ota": self.ota,
             "last_seen": self.last_seen,
         }
@@ -158,7 +160,7 @@ class Hub:
         dev.last_seen = time.time()
         kind = msg.get("type")
         if kind == "state":
-            for key in ("state", "panel", "fw", "rssi"):
+            for key in ("state", "panel", "fw", "rssi", "sys"):
                 if key in msg:
                     setattr(dev, key, msg[key])
             await self.broadcast(dev.to_json())

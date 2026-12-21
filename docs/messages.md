@@ -13,7 +13,7 @@ Bridge to server:
 | type | fields | when |
 | --- | --- | --- |
 | `hello` | `fw` | after connecting |
-| `state` | `state`, `panel`, `fw`, `rssi` | after connecting, on every change (coalesced), and at least once a minute. Always a full snapshot. |
+| `state` | `state`, `panel`, `fw`, `rssi`, `sys` (`uptime_s`, `heap_free`, `heap_min`, `reset_reason`) | after connecting, on every change (coalesced), and at least once a minute. Always a full snapshot. |
 | `ack` | `id`, `ok`, `error` | for each `cmd`. `ok` means sent to the panel, not that the panel accepted it: watch `state`. |
 | `ota_status` | `status` (`starting`, `downloading`, `rebooting`, `failed`), `version`, `detail`, `progress` (%) | during an update |
 | `log` | `msg` | optional diagnostics |

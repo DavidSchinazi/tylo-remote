@@ -175,6 +175,12 @@ void SendSnapshot() {
   AddString(p, "last_reject", status.last_reject);
   cJSON_AddStringToObject(msg, "fw", esp_app_get_description()->version);
   cJSON_AddNumberToObject(msg, "rssi", wifi::Rssi());
+  // Health: a slow leak or a reboot loop shows up here long before it becomes a problem.
+  cJSON* sys = cJSON_AddObjectToObject(msg, "sys");
+  cJSON_AddNumberToObject(sys, "uptime_s", static_cast<double>(esp_timer_get_time() / 1000000));
+  cJSON_AddNumberToObject(sys, "heap_free", esp_get_free_heap_size());
+  cJSON_AddNumberToObject(sys, "heap_min", esp_get_minimum_free_heap_size());
+  cJSON_AddNumberToObject(sys, "reset_reason", esp_reset_reason());
   SendJson(msg);
 }
 
