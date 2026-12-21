@@ -1,11 +1,12 @@
 # Everyday commands. Private settings live in config.local.yaml (copy config.example.yaml).
 PIO ?= $(shell command -v pio || echo ~/.platformio/penv/bin/pio)
 
-.PHONY: help setup dev test lint fmt deploy logs fw fw-upload fw-monitor fw-test icons check-config
+.PHONY: help setup dev dev-hw test lint fmt deploy logs fw fw-upload fw-monitor fw-test icons check-config
 
 help:
 	@echo "make setup       install Python deps (uv) and the privacy pre-commit hook"
 	@echo "make dev         run server + panel emulator + bridge locally (no Docker)"
+	@echo "make dev-hw      same, with a real ATOM Matrix as the bridge"
 	@echo "make test        Python tests and firmware host tests"
 	@echo "make lint/fmt    ruff + clang-format"
 	@echo "make deploy      build and start the container on server.ssh"
@@ -18,6 +19,9 @@ setup:
 
 dev:
 	uv run python tools/dev.py
+
+dev-hw:
+	uv run python tools/dev.py --hardware
 
 test:
 	uv run pytest -q

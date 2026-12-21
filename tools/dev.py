@@ -2,8 +2,13 @@
 """Runs the whole stack locally for development: server (dev mode), panel emulator and Python bridge.
 
 Prints an admin password and an access link. Data goes to ./data/dev (gitignored). Ctrl-C stops all.
+
+With --hardware, a real bridge (ATOM Matrix) takes the place of the Python one: the emulator
+announces on the local network so the bridge can find it, and the server accepts the device tokens
+from config.local.yaml. Build the firmware with `server_url: ws://<this machine's IP>:8780`.
 """
 
+import argparse
 import base64
 import json
 import os
@@ -21,6 +26,15 @@ PASSWORD = "dev-password"
 
 
 def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--hardware", action="store_true", help="test a real bridge instead of the Python one")
+    args = p.parse_args()
+    devices = {"sauna1": TOKEN}
+    if args.hardware:
+        sys.path.insert(0, str(ROOT / "python"))
+        from tylo.config_tool import load_config
+
+        devices = {name: str(dev["token"]) for name, dev in load_config()["devices"].items()}
     data = ROOT / "data" / "dev"
     data.mkdir(parents=True, exist_ok=True)
     env = dict(
@@ -30,18 +44,18 @@ def main() -> None:
         TYLO_LISTEN=f"0.0.0.0:{PORT}",
         TYLO_PUBLIC_URL=f"http://localhost:{PORT}",
         TYLO_ADMIN_PASSWORD=PASSWORD,
-        TYLO_DEVICES=json.dumps({"sauna1": TOKEN}),
+        TYLO_DEVICES=json.dumps(devices),
     )
     procs = [
         subprocess.Popen(["uv", "run", "tylo-server"], cwd=ROOT, env=env),
-        subprocess.Popen(["uv", "run", "tylo-panel-emu", "--no-broadcast", "--speed", "20"], cwd=ROOT),
+        subprocess.Popen(
+            ["uv", "run", "tylo-panel-emu", "--speed", "20", *([] if args.hardware else ["--no-broadcast"])], cwd=ROOT
+        ),
     ]
     time.sleep(2)
-    procs.append(
-        subprocess.Popen(
-            ["uv", "run", "tylo-bridge", "--server", f"ws://127.0.0.1:{PORT}", "--token", TOKEN, "--host", "127.0.0.1"], cwd=ROOT
-        )
-    )
+    if not args.hardware:
+        bridge = ["uv", "run", "tylo-bridge", "--server", f"ws://127.0.0.1:{PORT}", "--token", TOKEN, "--host", "127.0.0.1"]
+        procs.append(subprocess.Popen(bridge, cwd=ROOT))
     # Make sure a dev access link exists and print it.
     auth = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/admin/api/status", headers={"Authorization": auth})
