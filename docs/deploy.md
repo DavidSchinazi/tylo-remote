@@ -33,6 +33,11 @@ temporary `.deploy.env` used to pass them is deleted after each run.
 - **Logs**: don't log request paths under `/a/`: they contain access-link tokens. The container
   itself doesn't log access lines.
 - **Uploads**: allow request bodies of at least 4 MB on `/admin/firmware` (firmware images are ~1 MB).
+- **Reloads and restarts** (nginx): the bridge's WebSocket never closes on its own, so after a
+  reload the old worker holding it lingers indefinitely with the old config, and a stop waits for
+  it until Docker or systemd kills nginx. Set `worker_shutdown_timeout 5s;` at the top level of
+  `nginx.conf`: nginx then closes leftover connections 5 s after a reload or stop, and the bridge
+  and the app reconnect by themselves within about 10 s.
 
 A minimal nginx example:
 
