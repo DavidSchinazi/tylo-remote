@@ -5,6 +5,9 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
 # Over-the-air updates: a new image must confirm itself, otherwise the bootloader rolls back.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Images always come from TYLO_HTTP_BASE (config.local.yaml); plain HTTP only happens when that is an
+# http:// bench server.
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
 
 # Size and robustness.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y

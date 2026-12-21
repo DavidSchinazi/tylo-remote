@@ -56,7 +56,8 @@ cJSON* NewMessage(const char* type) {
 // Adds a number rounded to one decimal, or null.
 void AddTemp(cJSON* obj, const char* key, const std::optional<float>& v) {
   if (v) {
-    cJSON_AddNumberToObject(obj, key, std::round(*v * 10) / 10);
+    // In double: a float like 21.7f would print as 21.700000762939453.
+    cJSON_AddNumberToObject(obj, key, std::round(static_cast<double>(*v) * 10) / 10);
   } else {
     cJSON_AddNullToObject(obj, key);
   }
@@ -281,9 +282,9 @@ void OnMessage(const char* text, size_t len) {
     const cJSON* version = cJSON_GetObjectItem(msg, "version");
     const cJSON* url = cJSON_GetObjectItem(msg, "url");
     const cJSON* size = cJSON_GetObjectItem(msg, "size");
-    if (cJSON_IsString(version) && cJSON_IsString(url)) {
-      std::string full = url->valuestring;
-      if (full.rfind("/", 0) == 0) { full = std::string(TYLO_HTTP_BASE) + full; }
+    // Only paths on our own server: never fetch firmware from a URL the message names.
+    if (cJSON_IsString(version) && cJSON_IsString(url) && url->valuestring[0] == '/' && url->valuestring[1] != '/') {
+      std::string full = std::string(TYLO_HTTP_BASE) + url->valuestring;
       ota::Start(full, version->valuestring, cJSON_IsNumber(size) ? static_cast<int>(size->valuedouble) : 0);
     } else {
       OnOtaStatus("failed", "", "bad ota message", -1);
@@ -327,6 +328,9 @@ void Task(void*) {
   uint32_t last_changes = panel::ChangeCounter();
   int64_t last_sent = 0;
   bool said_hello = false;
+  // Start the WebSocket once Wi-Fi is up; after that it reconnects on its own.
+  while (!wifi::IsConnected()) { vTaskDelay(pdMS_TO_TICKS(200)); }
+  esp_websocket_client_start(gClient);
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(100));
     if (!gConnected) {
@@ -370,7 +374,6 @@ void Start() {
   cfg.task_stack = 6144;
   gClient = esp_websocket_client_init(&cfg);
   esp_websocket_register_events(gClient, WEBSOCKET_EVENT_ANY, &OnEvent, nullptr);
-  esp_websocket_client_start(gClient);
   xTaskCreate(&Task, "uplink", 6144, nullptr, 5, nullptr);
 }
 
