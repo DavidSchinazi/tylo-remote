@@ -15,6 +15,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "generated/config.h"
+#include "wifi.h"
 
 namespace panel {
 namespace {
@@ -199,6 +200,7 @@ void EnterConnecting() {
 }
 
 void Tick() {
+  if (!wifi::IsConnected()) { return; }  // Nothing we send would get anywhere yet.
   int64_t now = esp_timer_get_time();
   switch (GetPhase()) {
     case Phase::kDiscovering:
