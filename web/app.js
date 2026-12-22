@@ -15,6 +15,12 @@
   const pending = new Map(); // command id -> {onDone}
   let ws = null;
   let backoff = 500;
+  let reconnectTimer = null;
+  // A tab left in the background goes dormant: it closes its connection, so the bridge stops
+  // sending the sauna's state (it only does while someone is watching). Coming back reconnects.
+  const DORMANT_AFTER_MS = (Number(new URLSearchParams(location.search).get("dormant_s")) || 600) * 1000;
+  let dormantTimer = null;
+  let dormant = false;
   let nextId = 1;
 
   // ---------------------------------------------------------------------------------------------
@@ -43,18 +49,22 @@
   // Connection
 
   function connect() {
+    clearTimeout(reconnectTimer);
+    if (ws && ws.readyState <= 1) return;  // Already connecting or connected.
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/client`);
-    ws.onopen = () => {
+    const sock = new WebSocket(`${proto}://${location.host}/ws/client`);
+    ws = sock;
+    sock.onopen = () => {
       backoff = 500;
-      ws.send(JSON.stringify({ type: "auth", token: accessToken }));
+      sock.send(JSON.stringify({ type: "auth", token: accessToken }));
     };
-    ws.onmessage = (ev) => {
+    sock.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
       onMessage(msg);
     };
-    ws.onclose = (ev) => {
+    sock.onclose = (ev) => {
+      if (sock !== ws) return;  // A socket we already replaced.
       model.serverConnected = false;
       for (const [, p] of pending) p.onDone(false, "connection lost");
       pending.clear();
@@ -63,15 +73,27 @@
         showBanner("This link is no longer valid. Ask for a new one.");
         return;
       }
-      setTimeout(connect, backoff);
+      if (dormant) return;  // Reconnects when the tab is shown again.
+      reconnectTimer = setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 15000);
     };
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && (!ws || ws.readyState > 1)) {
-      backoff = 500;
-      connect();
+    if (document.visibilityState === "hidden") {
+      clearTimeout(dormantTimer);
+      dormantTimer = setTimeout(() => {
+        dormant = true;
+        clearTimeout(reconnectTimer);
+        if (ws && ws.readyState <= 1) ws.close(1000, "dormant");
+      }, DORMANT_AFTER_MS);
+    } else {
+      clearTimeout(dormantTimer);
+      dormant = false;
+      if (!ws || ws.readyState > 1) {
+        backoff = 500;
+        connect();
+      }
     }
   });
 
