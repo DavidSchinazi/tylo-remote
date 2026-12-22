@@ -10,6 +10,7 @@ https://<server.domain> and server.admin_password from there.
   tylo-admin link revoke "Alice's phone"
   tylo-admin fw upload firmware.bin
   tylo-admin ota sauna1 0.2.0
+  tylo-admin leds sauna1 off              # the bridge's LED matrix (a short button press shows it)
 """
 
 from __future__ import annotations
@@ -84,6 +85,9 @@ def main() -> None:
     ota = sub.add_parser("ota")
     ota.add_argument("device")
     ota.add_argument("version")
+    leds = sub.add_parser("leds")
+    leds.add_argument("device")
+    leds.add_argument("state", choices=["on", "off"])
     args = p.parse_args()
     args.default_password = default_password
 
@@ -93,7 +97,7 @@ def main() -> None:
             print("WARNING:", st["error"])
         for d in st["devices"]:
             print(
-                f"device {d['device']}: {'online' if d['online'] else 'offline'}, fw {d.get('fw')}, panel {(d.get('panel') or {}).get('phase')}"
+                f"device {d['device']}: {'online' if d['online'] else 'offline'}, fw {d.get('fw')}, panel {(d.get('panel') or {}).get('phase')}, LEDs {'on' if d.get('leds', True) else 'off'}"
             )
             if ota := d.get("ota"):
                 extra = ", ".join(str(x) for x in (ota.get("progress") and f"{ota['progress']}%", ota.get("detail")) if x)
@@ -128,6 +132,9 @@ def main() -> None:
     elif args.cmd == "ota":
         _request(args, "POST", "/admin/api/ota", json.dumps({"device": args.device, "version": args.version}).encode())
         print(f"asked {args.device} to install {args.version}; watch progress with `tylo-admin status`")
+    elif args.cmd == "leds":
+        _request(args, "POST", "/admin/api/leds", json.dumps({"device": args.device, "on": args.state == "on"}).encode())
+        print(f"{args.device} LEDs {args.state}")
 
 
 if __name__ == "__main__":

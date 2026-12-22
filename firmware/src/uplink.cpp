@@ -17,6 +17,7 @@
 #include "generated/config.h"
 #include "ota.h"
 #include "panel_client.h"
+#include "status_led.h"
 #include "wifi.h"
 
 namespace uplink {
@@ -296,6 +297,8 @@ void OnMessage(const char* text, size_t len) {
     if (on && !gWatched) { gNeedSnapshot = true; }  // Whoever just started watching needs the state now.
     gWatched = on;
     ESP_LOGI(kTag, "%s", on ? "watched: sending state" : "nobody watching: sending nothing");
+  } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "leds")) {
+    status_led::SetEnabled(cJSON_IsTrue(cJSON_GetObjectItem(msg, "on")));
   } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "ota")) {
     const cJSON* version = cJSON_GetObjectItem(msg, "version");
     const cJSON* url = cJSON_GetObjectItem(msg, "url");

@@ -67,7 +67,8 @@ location /a/ {
 
 Everything lives in the data directory as plain files you can read and edit:
 
-- `state.yaml`: access links (with their tokens), uploaded firmware and the cookie-signing secret.
+- `state.yaml`: access links (with their tokens), uploaded firmware, per-device settings
+  (`devices: {sauna1: {leds: false}}`) and the cookie-signing secret.
   Edits are picked up within seconds; if an edit doesn't parse, the server keeps the previous
   version and shows the error on the admin page. Changing `cookie_secret` signs out the admin.
 - `audit/YYYY-MM.jsonl`: one JSON line per event (logins, commands, link changes, updates).

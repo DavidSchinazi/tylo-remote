@@ -48,6 +48,11 @@ def make_link(client, label="Alice") -> str:
     return res.json()["url"].split("/a/")[1].strip("/")
 
 
+def opening(dev) -> tuple[dict, dict]:
+    """What the server sends a bridge right after it connects: who's watching, then its settings."""
+    return dev.receive_json(), dev.receive_json()
+
+
 def test_store_hand_edit_and_invalid_edit(tmp_path):
     store = StateStore(tmp_path)
     doc = yaml.safe_load(store.path.read_text())
@@ -95,7 +100,7 @@ def test_relay_state_and_commands(client):
     token = make_link(client, "Alice")
     with client.websocket_connect("/ws/device", headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}) as dev:
         # Nobody is watching: the bridge is told so, and state it sends anyway is dropped.
-        assert dev.receive_json() == {"type": "watch", "on": False}
+        assert opening(dev) == ({"type": "watch", "on": False}, {"type": "leds", "on": True})
         dev.send_json({"type": "state", "state": {"mode": "off", "t_cur": 21.0}, "panel": {"phase": "connected"}, "fw": "1.0"})
         with client.websocket_connect("/ws/client") as ui:
             ui.send_json({"type": "auth", "token": token})
@@ -184,7 +189,7 @@ def test_firmware_upload_download_and_ota(client):
     # OTA to an offline device fails cleanly; to an online one it sends the message.
     assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.2.0"}, headers=basic()).status_code == 409
     with client.websocket_connect("/ws/device", headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}) as dev:
-        assert dev.receive_json() == {"type": "watch", "on": False}
+        opening(dev)
         assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.2.0"}, headers=basic()).status_code == 200
         msg = dev.receive_json()
         assert msg["type"] == "ota" and msg["url"] == "/fw/0.2.0.bin" and len(msg["sha256"]) == 64
@@ -207,7 +212,7 @@ def test_ota_finishes_when_the_bridge_returns_with_the_new_version(client):
     )
     bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
     with client.websocket_connect("/ws/device", headers=bearer) as dev:
-        assert dev.receive_json()["type"] == "watch"
+        opening(dev)
         dev.send_json({"type": "hello", "fw": "0.2.0"})
         assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic()).status_code == 200
         dev.receive_json()
@@ -241,7 +246,7 @@ def test_ota_rollback_is_reported(client):
     )
     bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
     with client.websocket_connect("/ws/device", headers=bearer) as dev:
-        assert dev.receive_json()["type"] == "watch"
+        opening(dev)
         dev.send_json({"type": "hello", "fw": "0.2.0"})
         client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic())
         dev.receive_json()
@@ -279,3 +284,28 @@ def test_too_old_app_is_told_to_reload(client, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as closed:
             ui.receive_json()
         assert closed.value.code == 4004
+
+
+def test_leds_setting_is_stored_and_sent(client):
+    bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
+    with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        assert opening(dev)[1] == {"type": "leds", "on": True}
+        assert client.post("/admin/api/leds", json={"device": "sauna1", "on": False}, headers=basic()).status_code == 200
+        assert dev.receive_json() == {"type": "leds", "on": False}
+        assert client.post("/admin/api/leds", json={"device": "nope", "on": False}, headers=basic()).status_code == 404
+    state = yaml.safe_load(client.app.state.store.path.read_text())
+    assert state["devices"] == {"sauna1": {"leds": False}}
+    # A bridge that reconnects (or reboots) gets the stored setting again.
+    with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        assert opening(dev)[1] == {"type": "leds", "on": False}
+    status = client.get("/admin/api/status", headers=basic()).json()
+    assert status["devices"][0]["leds"] is False
+    assert any(e["event"] == "leds" and e["on"] is False for e in status["audit"])
+
+
+def test_leds_setting_must_be_a_boolean(tmp_path):
+    from tylo_server.store import parse_state
+
+    assert parse_state({"cookie_secret": "x" * 16}).device("sauna1").leds is True
+    with pytest.raises(ValueError, match="leds must be true or false"):
+        parse_state({"cookie_secret": "x" * 16, "devices": {"sauna1": {"leds": "off"}}})

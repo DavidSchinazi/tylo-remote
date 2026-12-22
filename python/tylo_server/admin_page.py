@@ -75,7 +75,7 @@ def dashboard(ctx: dict) -> str:
         parts.append(f"<div class=banner>{escape(ctx['error'])}</div>")
 
     parts.append(
-        "<h2>Devices</h2><table><tr><th>Name</th><th>Bridge</th><th>Panel</th><th>Firmware</th><th>Last seen</th><th>Update</th></tr>"
+        "<h2>Devices</h2><table><tr><th>Name</th><th>Bridge</th><th>Panel</th><th>Firmware</th><th>Last seen</th><th>LEDs</th><th>Update</th></tr>"
     )
     for d in ctx["devices"]:
         panel = (d.get("panel") or {}).get("phase", "—")
@@ -88,11 +88,17 @@ def dashboard(ctx: dict) -> str:
             if options and d["online"]
             else ""
         )
+        leds_on = d.get("leds", True)
+        leds = (
+            f"<form class=inline method=post action=/admin/leds><input type=hidden name=device value='{escape(d['device'])}'>"
+            f"<input type=hidden name=on value={'off' if leds_on else 'on'}>{'on' if leds_on else 'off'} "
+            f"<button>{'Turn off' if leds_on else 'Turn on'}</button></form>"
+        )
         parts.append(
             f"<tr><td>{escape(d['device'])}</td>"
             f"<td class={'good' if d['online'] else 'bad'}>{'online' if d['online'] else 'offline'}</td>"
             f"<td>{escape(str(panel))}</td><td>{escape(str(d.get('fw') or '—'))}</td>"
-            f"<td>{_ago(d.get('last_seen'))}</td><td>{push} <span class=muted>{ota_text}</span></td></tr>"
+            f"<td>{_ago(d.get('last_seen'))}</td><td>{leds}</td><td>{push} <span class=muted>{ota_text}</span></td></tr>"
         )
     parts.append("</table>")
 

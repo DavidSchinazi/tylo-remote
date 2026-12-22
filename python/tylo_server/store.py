@@ -61,16 +61,30 @@ class FirmwareImage:
 
 
 @dataclass
+class DeviceSettings:
+    leds: bool = True  # The bridge's LED matrix.
+
+    def to_yaml(self) -> dict:
+        return {"leds": self.leds}
+
+
+@dataclass
 class State:
     cookie_secret: str
     access_links: list[AccessLink] = field(default_factory=list)
     firmware: list[FirmwareImage] = field(default_factory=list)
+    devices: dict[str, DeviceSettings] = field(default_factory=dict)
+
+    def device(self, name: str) -> DeviceSettings:
+        """Settings for a device; the defaults if it has none."""
+        return self.devices.get(name) or DeviceSettings()
 
     def to_yaml(self) -> dict:
         return {
             "cookie_secret": self.cookie_secret,
             "access_links": [a.to_yaml() for a in self.access_links],
             "firmware": [f.to_yaml() for f in self.firmware],
+            "devices": {name: s.to_yaml() for name, s in self.devices.items()},
         }
 
 
@@ -123,7 +137,19 @@ def parse_state(doc: Any) -> State:
             )
         except KeyError as e:
             raise ValueError(f"firmware[{i}] is missing {e}") from None
-    return State(cookie_secret=secret, access_links=links, firmware=images)
+    devices = {}
+    raw_devices = doc.get("devices") or {}
+    if not isinstance(raw_devices, dict):
+        raise ValueError("devices must be a mapping of device name to settings")
+    for name, raw in raw_devices.items():
+        raw = raw or {}
+        if not isinstance(raw, dict):
+            raise ValueError(f"devices.{name} must be a mapping")
+        leds = raw.get("leds", True)
+        if not isinstance(leds, bool):
+            raise ValueError(f"devices.{name}.leds must be true or false")
+        devices[str(name)] = DeviceSettings(leds=leds)
+    return State(cookie_secret=secret, access_links=links, firmware=images, devices=devices)
 
 
 class StateStore:

@@ -58,6 +58,10 @@ configured for, over TLS, with its own token.
 
 Hold the button (the face of the grid) for 5 seconds to reboot.
 
+The LEDs can be turned off from the admin page (or `tylo-admin leds sauna1 off`), e.g. where the
+glow is unwelcome. The bridge remembers the setting across reboots. While they are off, a short
+press on the button shows them for 30 seconds.
+
 ## Code layout
 
 | File | What |

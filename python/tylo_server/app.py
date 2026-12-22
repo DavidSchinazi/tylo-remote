@@ -205,6 +205,8 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
             return
         await ws.accept()
         await hub.device_connected(name, ws)
+        settings_sent.pop(name, None)
+        await sync_device_settings()
         try:
             while True:
                 try:
@@ -248,7 +250,7 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
             "error": store.error,
             "links": links,
             "firmware": [f.to_yaml() for f in st.firmware],
-            "devices": [d.to_json() for d in hub.devices.values()],
+            "devices": [{**d.to_json(), "leds": st.device(d.name).leds} for d in hub.devices.values()],
             "audit": list(reversed(audit.tail(200))),
             "public_url": config.public_url,
         }
@@ -396,6 +398,40 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
         audit.write("firmware_uploaded", version=info["version"], sha256=info["sha256"], size=info["size"])
         return done(request, {"ok": True, **info})
 
+    # -- device settings (LEDs) -----------------------------------------------------------------
+
+    settings_sent: dict[str, bool] = {}  # device -> the LED setting last sent on its current connection
+
+    async def sync_device_settings() -> None:
+        """Sends each online bridge its settings when they differ from what it was last sent (also
+        picks up hand edits of state.yaml)."""
+        st = store.state
+        for name, dev in hub.devices.items():
+            if not dev.online:
+                settings_sent.pop(name, None)
+                continue
+            want = st.device(name).leds
+            if settings_sent.get(name) != want and await hub.send_to_device(name, {"type": "leds", "on": want}):
+                settings_sent[name] = want
+
+    @require_admin
+    async def leds_set(request: Request) -> Response:
+        body = await _body(request)
+        device = str(body.get("device", ""))
+        on = body.get("on")
+        on = on if isinstance(on, bool) else str(on).lower() in ("1", "true", "on", "yes")
+        if device not in hub.devices:
+            return done(request, {"ok": False, "error": f"no device {device!r}"}, 404)
+
+        def mutate(st):
+            st.devices[device] = st.device(device)
+            st.devices[device].leds = on
+
+        store.update(mutate)
+        audit.write("leds", device=device, on=on)
+        await sync_device_settings()
+        return done(request)
+
     @require_admin
     async def ota_push(request: Request) -> Response:
         body = await _body(request)
@@ -414,6 +450,10 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
         next_prune = time.monotonic() + 3600
         while True:
             await asyncio.sleep(5)
+            try:
+                await sync_device_settings()
+            except Exception as e:  # noqa: BLE001
+                log.warning("device settings sync failed: %s", e)
             if time.monotonic() > next_prune:
                 next_prune = time.monotonic() + 3600
                 try:
@@ -453,12 +493,14 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
         Route("/admin/links/{lid}/qr.svg", link_qr),
         Route("/admin/firmware", firmware_upload, methods=["POST"]),
         Route("/admin/ota", ota_push, methods=["POST"]),
+        Route("/admin/leds", leds_set, methods=["POST"]),
         Route("/admin/api/status", admin_status),
         Route("/admin/api/links", link_create, methods=["POST"]),
         Route("/admin/api/links/{lid}/revoke", link_action("revoke"), methods=["POST"]),
         Route("/admin/api/links/{lid}/rotate", link_action("rotate"), methods=["POST"]),
         Route("/admin/api/firmware", firmware_upload, methods=["POST"]),
         Route("/admin/api/ota", ota_push, methods=["POST"]),
+        Route("/admin/api/leds", leds_set, methods=["POST"]),
         Mount("/static", VersionedStaticFiles(directory=web_dir), name="static"),
     ]
     app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)], lifespan=lifespan)

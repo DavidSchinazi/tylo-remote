@@ -22,6 +22,7 @@ Server to bridge:
 
 | type | fields |
 | --- | --- |
+| `leds` | `on` (bool): the LED matrix setting from the admin page. Sent after `watch` when the bridge connects, and whenever it changes. |
 | `watch` | `on` (bool): whether anyone (a phone or the admin) has the app open. Sent right after the bridge connects and whenever that changes. |
 | `cmd` | `id` (string), `op`, `value`: see the ops below |
 | `ota` | `version`, `url` (path on the server, e.g. `/fw/0.2.0.bin`), `sha256`, `size` |

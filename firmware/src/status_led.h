@@ -10,4 +10,8 @@ namespace status_led {
 
 void Start();
 
+// Turns the LED matrix on or off (the admin's setting, sent by the server). Remembered across
+// reboots. While off, a short press on the button shows the LEDs for 30 seconds.
+void SetEnabled(bool on);
+
 }  // namespace status_led
