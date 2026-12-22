@@ -244,6 +244,7 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
                     "created": link.created,
                     "revoked": link.revoked,
                     "last_used": audit.last_seen.get(link.label),
+                    "last_control": audit.last_control.get(link.label),
                 }
             )
         return {

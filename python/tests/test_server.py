@@ -309,3 +309,31 @@ def test_leds_setting_must_be_a_boolean(tmp_path):
     assert parse_state({"cookie_secret": "x" * 16}).device("sauna1").leds is True
     with pytest.raises(ValueError, match="leds must be true or false"):
         parse_state({"cookie_secret": "x" * 16, "devices": {"sauna1": {"leds": "off"}}})
+
+
+def test_last_control_counts_only_changes_that_went_through(tmp_path):
+    audit = AuditLog(tmp_path)
+    audit.write("client_connected", who="Alice", role="regular")
+    audit.write("command", who="Alice", device="sauna1", op="refresh", value=None, ok=True)
+    audit.write("command", who="Alice", device="sauna1", op="set_mode", value="on", ok=False, error="timed out")
+    assert "Alice" in audit.last_seen and "Alice" not in audit.last_control
+    audit.write("command", who="Alice", device="sauna1", op="set_temp", value=80, ok=True)
+    assert audit.last_control["Alice"]
+    # It is rebuilt from the files after a restart.
+    assert AuditLog(tmp_path).last_control == audit.last_control
+
+
+def test_admin_page_shows_last_control(client):
+    token = make_link(client, "Alice")
+    with client.websocket_connect("/ws/device", headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}) as dev:
+        opening(dev)
+        with client.websocket_connect("/ws/client") as ui:
+            ui.send_json({"type": "auth", "token": token})
+            ui.receive_json(), ui.receive_json(), dev.receive_json()  # hello, state; watch on
+            ui.send_json({"type": "cmd", "id": 1, "op": "set_light", "value": True})
+            cmd = dev.receive_json()
+            dev.send_json({"type": "ack", "id": cmd["id"], "ok": True})
+            assert ui.receive_json()["ok"] is True
+    links = client.get("/admin/api/status", headers=basic()).json()["links"]
+    assert links[0]["label"] == "Alice" and links[0]["last_control"]
+    assert "<th>Last control</th>" in client.get("/admin", headers=basic()).text

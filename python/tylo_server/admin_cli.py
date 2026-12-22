@@ -103,7 +103,9 @@ def main() -> None:
                 extra = ", ".join(str(x) for x in (ota.get("progress") and f"{ota['progress']}%", ota.get("detail")) if x)
                 print(f"  update to {ota.get('version')}: {ota.get('status')}" + (f" ({extra})" if extra else ""))
         for li in st["links"]:
-            print(f"link {li['label']!r}: {'revoked' if li['revoked'] else 'active'}, last used {li['last_used'] or 'never'}")
+            print(
+                f"link {li['label']!r}: {'revoked' if li['revoked'] else 'active'}, last used {li['last_used'] or 'never'}, last control {li.get('last_control') or 'never'}"
+            )
         for f in st["firmware"]:
             print(f"firmware {f['version']} ({f['size']} bytes)")
     elif args.cmd == "link":

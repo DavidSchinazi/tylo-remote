@@ -102,7 +102,9 @@ def dashboard(ctx: dict) -> str:
         )
     parts.append("</table>")
 
-    parts.append("<h2>Access links</h2><table><tr><th>Label</th><th>Last used</th><th>Link</th><th></th></tr>")
+    parts.append(
+        "<h2>Access links</h2><table><tr><th>Label</th><th>Last used</th><th>Last control</th><th>Link</th><th></th></tr>"
+    )
     for link in ctx["links"]:
         lid = escape(link["id"])
         state = "<span class=bad>revoked</span>" if link["revoked"] else ""
@@ -122,7 +124,7 @@ def dashboard(ctx: dict) -> str:
             f"style='background:#fff;padding:8px;margin:8px 0'><br><code>{escape(link['url'])}</code></details>"
         )
         parts.append(
-            f"<tr><td>{escape(link['label'])} {state}</td><td>{_ago(link['last_used'])}</td><td>{qr}</td><td>{actions}</td></tr>"
+            f"<tr><td>{escape(link['label'])} {state}</td><td>{_ago(link['last_used'])}</td><td>{_ago(link.get('last_control'))}</td><td>{qr}</td><td>{actions}</td></tr>"
         )
     parts.append(
         '</table><p><form method=post action=/admin/links><input name=label placeholder="Label, e.g. Alice\'s phone" required> '

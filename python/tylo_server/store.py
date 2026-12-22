@@ -239,7 +239,8 @@ class AuditLog:
         self.dir = data_dir / "audit"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.retention_days = retention_days
-        self.last_seen: dict[str, str] = {}
+        self.last_seen: dict[str, str] = {}  # who -> time of their latest entry of any kind
+        self.last_control: dict[str, str] = {}  # who -> time of their latest command that went through
         self._lock = threading.Lock()
         self.prune()
         self._load_last_seen()
@@ -282,10 +283,18 @@ class AuditLog:
         return sorted(self.dir.glob("*.jsonl"))
 
     def _load_last_seen(self) -> None:
-        for path in self._files()[-3:]:
+        for path in self._files()[-4:]:
             for entry in self._read(path):
-                if entry.get("who"):
-                    self.last_seen[entry["who"]] = entry.get("ts", "")
+                self._note(entry)
+
+    def _note(self, entry: dict) -> None:
+        who = entry.get("who")
+        if not who:
+            return
+        self.last_seen[who] = entry.get("ts", "")
+        # A change to the sauna: a command the bridge passed on ("refresh" only re-reads the state).
+        if entry.get("event") == "command" and entry.get("ok") and entry.get("op") != "refresh":
+            self.last_control[who] = entry.get("ts", "")
 
     @staticmethod
     def _read(path: Path) -> list[dict]:
@@ -300,8 +309,7 @@ class AuditLog:
 
     def write(self, event: str, **fields: Any) -> None:
         entry = {"ts": now_iso(), "event": event, **fields}
-        if entry.get("who"):
-            self.last_seen[entry["who"]] = entry["ts"]
+        self._note(entry)
         path = self.dir / f"{entry['ts'][:7]}.jsonl"
         with self._lock, path.open("a") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
