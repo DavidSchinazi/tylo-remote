@@ -2,6 +2,7 @@ import base64
 import datetime as dt
 import json
 import os
+import re
 import time
 
 import pytest
@@ -250,3 +251,31 @@ def test_ota_rollback_is_reported(client):
         dev.send_json({"type": "state", "state": {}, "panel": {}})
         ota = client.get("/admin/api/status", headers=basic()).json()["devices"][0]["ota"]
     assert ota["status"] == "failed" and "rolled back to 0.2.0" in ota["detail"]
+
+
+def test_app_is_versioned_and_cached_per_version(client):
+    token = make_link(client, "Alice")
+    page = client.get(f"/a/{token}/")
+    assert page.headers["cache-control"] == "no-store"
+    version = re.search(r'<meta name="tylo-app" content="([0-9a-f]{12})">', page.text).group(1)
+    assert f'src="/static/app.js?v={version}"' in page.text and f'href="/static/style.css?v={version}"' in page.text
+    assert client.get(f"/static/app.js?v={version}").headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert client.get("/static/app.js?v=000000000000").headers["cache-control"] == "no-cache"
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+    with client.websocket_connect("/ws/client") as ui:
+        ui.send_json({"type": "auth", "token": token, "protocol": 1, "app": version})
+        hello = ui.receive_json()
+        assert hello["type"] == "hello" and hello["protocol"] == 1 and hello["app"] == version
+
+
+def test_too_old_app_is_told_to_reload(client, monkeypatch):
+    import tylo_server.app as app_module
+
+    token = make_link(client, "Alice")
+    monkeypatch.setattr(app_module, "MIN_CLIENT_PROTOCOL", 2)
+    with client.websocket_connect("/ws/client") as ui:
+        ui.send_json({"type": "auth", "token": token, "protocol": 1})
+        assert ui.receive_json() == {"type": "reload", "reason": "protocol"}
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ui.receive_json()
+        assert closed.value.code == 4004

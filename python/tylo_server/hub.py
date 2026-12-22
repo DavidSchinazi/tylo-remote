@@ -12,12 +12,14 @@ import contextlib
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from starlette.websockets import WebSocket
 
 from .store import AuditLog
+from .webapp import PROTOCOL
 
 log = logging.getLogger("tylo.hub")
 
@@ -127,6 +129,7 @@ class Pending:
 @dataclass
 class Hub:
     audit: AuditLog
+    app_version: Callable[[], str] = lambda: ""  # The web app's version, sent in the hello.
     devices: dict[str, Device] = field(default_factory=dict)
     clients: set[Client] = field(default_factory=set)
     pending: dict[str, Pending] = field(default_factory=dict)
@@ -232,7 +235,16 @@ class Hub:
         self.audit.write("client_connected", who=client.who, role=client.role)
         if first:
             await self._tell_devices_watch()
-        await client.ws.send_json({"type": "hello", "role": client.role, "who": client.who, "devices": sorted(self.devices)})
+        await client.ws.send_json(
+            {
+                "type": "hello",
+                "protocol": PROTOCOL,
+                "app": self.app_version(),
+                "role": client.role,
+                "who": client.who,
+                "devices": sorted(self.devices),
+            }
+        )
         for dev in self.devices.values():
             await client.ws.send_json(dev.to_json())
 

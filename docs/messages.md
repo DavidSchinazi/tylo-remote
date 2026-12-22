@@ -57,19 +57,34 @@ Temperatures are always °C; `unit` says what the panel displays and the UI conv
 The first message must authenticate, unless the browser has an admin session cookie:
 
 ```json
-{"type": "auth", "token": "<access link token>"}
+{"type": "auth", "token": "<access link token>", "protocol": 1, "app": "3f2a9c41d0be"}
 ```
 
-The token is never put in the WebSocket URL, so it doesn't end up in logs.
+The token is never put in the WebSocket URL, so it doesn't end up in logs. `protocol` is the
+version of this protocol the app speaks, and `app` the version of the app itself (from the page's
+`tylo-app` meta tag). Admins send the same message; their cookie is what authenticates them.
+
+**Versions and updates.** The app's version is a hash of the files in `web/`. The page (never
+cached) loads `app.js` and `style.css` with `?v=<version>`, and those are cached for good, so a
+new version is downloaded as soon as a page names it. The server's `hello` says which version it
+serves: an open app that has a different one reloads itself once nothing would be lost (no
+command in flight, no edit sheet open), at most once per version. Deploying restarts the server,
+which drops every connection, so every open app reconnects and updates within seconds.
+
+`protocol` changes only when an older app could no longer work with the server: bump `PROTOCOL`
+in `python/tylo_server/webapp.py` and `web/app.js`, and raise `MIN_CLIENT_PROTOCOL` to have older
+apps sent `reload` and disconnected (code 4004). Apps from before versioning send no `protocol`,
+which counts as 0.
 
 Server to browser:
 
 | type | fields |
 | --- | --- |
-| `hello` | `role` (`admin` or `regular`), `who`, `devices` |
+| `hello` | `protocol`, `app` (the version served), `role` (`admin` or `regular`), `who`, `devices` |
 | `state` | `device`, `online`, `state`, `panel`, `fw`, `rssi`, `ota`, `last_seen` |
 | `ack` | `id` (the browser's), `ok`, `error` |
 | `error` | `error`: `invalid_link` (then the socket closes) |
+| `reload` | `reason`: the app must reload (sent when its `protocol` is too old; then the socket closes) |
 
 Browser to server:
 

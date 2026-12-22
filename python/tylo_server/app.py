@@ -20,7 +20,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route, WebSocketRoute
-from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from . import admin_page
@@ -29,6 +28,7 @@ from .config import ServerConfig
 from .firmware import FirmwareError, inspect_image
 from .hub import Client, Hub
 from .store import AccessLink, AuditLog, FirmwareImage, StateStore, new_token
+from .webapp import MIN_CLIENT_PROTOCOL, VersionedStaticFiles, render_page, web_version
 
 log = logging.getLogger("tylo.server")
 
@@ -56,7 +56,7 @@ class SecurityHeaders(BaseHTTPMiddleware):
 def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
     store = StateStore(config.data_dir)
     audit = AuditLog(config.data_dir, config.audit_days)
-    hub = Hub(audit=audit)
+    hub = Hub(audit=audit, app_version=lambda: web_version(web_dir))
     for name in config.device_tokens:
         hub.device(name)
     limiter = RateLimiter()
@@ -95,8 +95,7 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
         return "application/json" in request.headers.get("accept", "") or request.url.path.startswith("/admin/api/")
 
     def app_page() -> HTMLResponse:
-        html = (web_dir / "index.html").read_text()
-        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(render_page(web_dir), headers={"Cache-Control": "no-store"})
 
     # -- public pages ---------------------------------------------------------------------------
 
@@ -146,6 +145,15 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
 
     # -- websockets -----------------------------------------------------------------------------
 
+    async def check_protocol(ws: WebSocket, auth: dict) -> bool:
+        """Tells an app too old to talk to this server to reload; apps before versioning send none."""
+        protocol = auth.get("protocol", 0)
+        if isinstance(protocol, int) and protocol >= MIN_CLIENT_PROTOCOL:
+            return True
+        await ws.send_json({"type": "reload", "reason": "protocol"})
+        await ws.close(code=4004)
+        return False
+
     async def ws_client(ws: WebSocket) -> None:
         await ws.accept()
         client: Client | None = None
@@ -164,6 +172,8 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
                     await ws.close(code=4003)
                     return
                 client = Client(ws=ws, who=link.label, role="regular", token=link.token)
+                if not await check_protocol(ws, first):
+                    return
             await hub.client_connected(client)
             while True:
                 msg = await ws.receive_json()
@@ -173,6 +183,9 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
                         await ws.close(code=4003)
                         return
                     await hub.client_command(client, msg)
+                elif msg.get("type") == "auth":  # Admins send one too, though the cookie suffices.
+                    if not await check_protocol(ws, msg):
+                        return
                 elif msg.get("type") == "ping":
                     await ws.send_json({"type": "pong"})
         except (WebSocketDisconnect, RuntimeError):
@@ -446,7 +459,7 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
         Route("/admin/api/links/{lid}/rotate", link_action("rotate"), methods=["POST"]),
         Route("/admin/api/firmware", firmware_upload, methods=["POST"]),
         Route("/admin/api/ota", ota_push, methods=["POST"]),
-        Mount("/static", StaticFiles(directory=web_dir), name="static"),
+        Mount("/static", VersionedStaticFiles(directory=web_dir), name="static"),
     ]
     app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)], lifespan=lifespan)
     app.state.hub = hub

@@ -15,6 +15,11 @@
   const pending = new Map(); // command id -> {onDone}
   let ws = null;
   let backoff = 500;
+  // The server stamps the page with the app's version, and says in its hello which version it now
+  // serves: after a deploy, an app that is still open reloads itself (see reloadWhenIdle).
+  const APP_VERSION = (document.querySelector('meta[name="tylo-app"]') || {}).content || null;
+  const PROTOCOL = 1;  // Of /ws/client; see docs/messages.md.
+  let reloadScheduled = false;
   let reconnectTimer = null;
   // A tab left in the background goes dormant: it closes its connection, so the bridge stops
   // sending the sauna's state (it only does while someone is watching). Coming back reconnects.
@@ -56,7 +61,7 @@
     ws = sock;
     sock.onopen = () => {
       backoff = 500;
-      sock.send(JSON.stringify({ type: "auth", token: accessToken }));
+      sock.send(JSON.stringify({ type: "auth", token: accessToken, protocol: PROTOCOL, app: APP_VERSION }));
     };
     sock.onmessage = (ev) => {
       let msg;
@@ -100,6 +105,7 @@
   function onMessage(msg) {
     if (msg.type === "hello") {
       model.serverConnected = true;
+      if (msg.app && APP_VERSION && msg.app !== APP_VERSION) reloadWhenIdle(msg.app);
       model.role = msg.role;
       if (!model.device && msg.devices && msg.devices.length) model.device = msg.devices[0];
     } else if (msg.type === "state") {
@@ -111,10 +117,29 @@
         pending.delete(msg.id);
         p.onDone(msg.ok, msg.error);
       }
+    } else if (msg.type === "reload") {
+      reloadWhenIdle(msg.app || msg.reason || "server");
     } else if (msg.type === "error" && msg.error === "invalid_link") {
       showBanner("This link is no longer valid. Ask for a new one.");
     }
     render();
+  }
+
+  // Reloads to pick up a new version of the app, once nothing would be lost: no command waiting
+  // for its answer and no edit sheet open. At most once per target, so it can never loop.
+  function reloadWhenIdle(target) {
+    const key = "tylo-reloaded-for";
+    if (reloadScheduled || sessionStorage.getItem(key) === target) return;
+    reloadScheduled = true;
+    const attempt = () => {
+      if (pending.size || !$("sheet").classList.contains("hidden")) {
+        setTimeout(attempt, 1000);
+        return;
+      }
+      sessionStorage.setItem(key, target);
+      location.reload();
+    };
+    attempt();
   }
 
   function send(op, value, onDone = () => {}) {
