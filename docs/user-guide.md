@@ -14,19 +14,22 @@ It then opens like an app.
 
 - The big number is the temperature in the sauna right now.
 - **O / I** switches the sauna off and on. It starts heating right away to the set temperature, for
-  the set time (see Settings).
+  the set time (see Temperature).
 - Below the temperature: what it's doing ("Heating to 80 °C · 1 h 29 min left").
 
-## Settings
+## Temperature (thermometer)
 
 - **Temperature**: the temperature to heat to.
 - **Stop after**: how long the sauna stays on once started.
 - **Save as favourite**: saves the current temperature, time and light as a favourite.
 - **Lighting**: the sauna light.
+- **Units**: show temperatures in Celsius, Fahrenheit, or whatever the sauna's panel uses
+  (Sauna default). This only changes this phone's display, not the sauna.
 
 ## Favourites
 
-Tap a favourite to start the sauna with its settings.
+Tap a favourite to start the sauna with its settings. To add one, use **Save as favourite** on
+the Temperature tab.
 
 ## Calendar
 

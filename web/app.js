@@ -29,10 +29,14 @@
   let nextId = 1;
 
   // ---------------------------------------------------------------------------------------------
-  // Units and formatting. The panel works in °C; we display °F if the panel is set to Fahrenheit.
+  // Units and formatting. The panel works in °C. We display what the panel is set to, unless this
+  // device chose otherwise (Units, on the Temperature tab; kept in this browser only).
 
   const st = () => (model.dev && model.dev.state) || {};
-  const isF = () => st().unit === "F";
+  const UNIT_KEY = "tylo-unit";
+  const UNIT_CHOICES = [["auto", "Sauna default"], ["C", "Celsius"], ["F", "Fahrenheit"]];
+  const unitPref = () => { const u = localStorage.getItem(UNIT_KEY); return u === "C" || u === "F" ? u : "auto"; };
+  const isF = () => (unitPref() === "auto" ? st().unit === "F" : unitPref() === "F");
   const toDisplay = (c) => (c == null ? null : isF() ? c * 9 / 5 + 32 : c);
   const fromDisplay = (d) => (isF() ? (d - 32) * 5 / 9 : d);
   const unitLabel = () => (isF() ? "°F" : "°C");
@@ -232,6 +236,7 @@
 
     // Settings
     $("v-temp").textContent = fmtTemp(s.t_set);
+    $("v-unit").textContent = unitPref() === "auto" ? `Sauna default (${unitLabel()})` : unitPref() === "F" ? "Fahrenheit" : "Celsius";
     $("v-time").textContent = fmtDuration(s.bath_time_min);
     const light = $("sw-light");
     if (pendingOp !== "set_light") light.checked = !!s.light;
@@ -389,6 +394,34 @@
         return { index: selected, name: name.value.trim(), t_set: s.t_set, bath_time_min: s.bath_time_min, light: !!s.light };
       };
     }, (fav) => command("save_favorite", fav, () => toast("Favorite saved")));
+  };
+
+  // Display units: a choice for this device only; the sauna's own setting doesn't change.
+  $("row-unit").onclick = () => {
+    openSheet("Units", (body) => {
+      let selected = unitPref();
+      const panelUnit = st().unit === "F" ? "°F" : "°C";
+      const options = document.createElement("div");
+      options.className = "slots";
+      for (const [value, label] of UNIT_CHOICES) {
+        const b = document.createElement("button");
+        b.className = "slot";
+        b.textContent = value === "auto" ? `${label} (${panelUnit})` : `${label} (°${value})`;
+        b.classList.toggle("selected", value === selected);
+        b.onclick = () => {
+          selected = value;
+          [...options.children].forEach((c, j) => c.classList.toggle("selected", UNIT_CHOICES[j][0] === value));
+        };
+        options.append(b);
+      }
+      body.style.justifyContent = "flex-start";
+      body.append(options);
+      return () => selected;
+    }, (value) => {
+      if (value === "auto") localStorage.removeItem(UNIT_KEY);
+      else localStorage.setItem(UNIT_KEY, value);
+      render();
+    });
   };
 
   // Re-render periodically so "last seen" texts stay fresh.

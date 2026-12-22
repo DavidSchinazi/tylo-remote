@@ -30,7 +30,7 @@
       </div>
     </section>
 
-    <!-- Settings (thermometer) -->
+    <!-- Temperature (thermometer) -->
     <section id="tab-settings" class="tab">
       <button class="row" id="row-temp"><span>Temperature</span><span class="value"><span id="v-temp">–</span><i class="chev"></i></span></button>
       <button class="row" id="row-time"><span>Stop after</span><span class="value"><span id="v-time">–</span><i class="chev"></i></span></button>
@@ -39,12 +39,14 @@
         <span>Lighting</span>
         <label class="switch"><input type="checkbox" id="sw-light"><span></span></label>
       </div>
+      <button class="row" id="row-unit"><span>Units</span><span class="value"><span id="v-unit">–</span><i class="chev"></i></span></button>
     </section>
 
     <!-- Favorites -->
     <section id="tab-favorites" class="tab">
       <div id="fav-list"></div>
-      <p class="empty hidden" id="fav-empty">No favorites yet. Use “Save as favorite” on the settings tab.</p>
+      <p class="empty hidden" id="fav-empty">No favorites yet.</p>
+      <p class="note">Favorites can be added in the Temperature tab.</p>
     </section>
 
     <!-- Calendar (read-only) -->
@@ -65,7 +67,7 @@
       <a class="row center hidden" id="admin-link" href="/admin">Admin</a>
     </section>
 
-    <!-- Picker sheet (temperature / stop after / save favorite) -->
+    <!-- Picker sheet (temperature / stop after / save favorite / units) -->
     <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
       <div class="sheet-head"><button id="sheet-cancel" class="link">Cancel</button><span id="sheet-title"></span><button id="sheet-done" class="link strong">Done</button></div>
       <div id="sheet-body"></div>
@@ -75,10 +77,10 @@
 
     <nav class="tabbar">
       <button data-tab="home" class="active" aria-label="Home"><svg viewBox="0 0 32 32"><path d="M4 15 16 5l12 10"/><path d="M7 13v14h18V13"/><path d="M13 27v-8h6v8"/></svg></button>
-      <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 32 32"><path d="M13 5a3 3 0 0 1 6 0v13.5a6 6 0 1 1-6 0z"/><circle cx="16" cy="23" r="2.2"/><path d="M24 6h5M26.5 3.5v5M24 12h5"/></svg></button>
+      <button data-tab="settings" aria-label="Temperature"><svg viewBox="0 0 32 32"><path d="M13 5a3 3 0 0 1 6 0v13.5a6 6 0 1 1-6 0z"/><circle cx="16" cy="23" r="2.2"/><path d="M24 6h5M26.5 3.5v5M24 12h5"/></svg></button>
       <button data-tab="favorites" aria-label="Favorites"><svg viewBox="0 0 32 32"><path d="M16 27S4 19.5 4 11.5A6.5 6.5 0 0 1 16 8a6.5 6.5 0 0 1 12 3.5C28 19.5 16 27 16 27z"/></svg></button>
       <button data-tab="calendar" aria-label="Calendar"><svg viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="21" rx="1.5"/><path d="M4 13h24M10 4v6M22 4v6"/></svg></button>
-      <button data-tab="status" aria-label="Status"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="4.5"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/><circle cx="16" cy="16" r="9"/></svg></button>
+      <button data-tab="status" aria-label="Settings and status"><svg viewBox="0 0 32 32"><path d="M13.76 6.67L13.94 3.67A12.5 12.5 0 0 1 18.06 3.67L18.24 6.67A9.6 9.6 0 0 1 21.02 7.81L23.26 5.82A12.5 12.5 0 0 1 26.18 8.74L24.19 10.98A9.6 9.6 0 0 1 25.33 13.76L28.33 13.94A12.5 12.5 0 0 1 28.33 18.06L25.33 18.24A9.6 9.6 0 0 1 24.19 21.02L26.18 23.26A12.5 12.5 0 0 1 23.26 26.18L21.02 24.19A9.6 9.6 0 0 1 18.24 25.33L18.06 28.33A12.5 12.5 0 0 1 13.94 28.33L13.76 25.33A9.6 9.6 0 0 1 10.98 24.19L8.74 26.18A12.5 12.5 0 0 1 5.82 23.26L7.81 21.02A9.6 9.6 0 0 1 6.67 18.24L3.67 18.06A12.5 12.5 0 0 1 3.67 13.94L6.67 13.76A9.6 9.6 0 0 1 7.81 10.98L5.82 8.74A12.5 12.5 0 0 1 8.74 5.82L10.98 7.81A9.6 9.6 0 0 1 13.76 6.67Z"/><circle cx="16" cy="16" r="4"/></svg></button>
     </nav>
   </div>
   <script src="/static/app.js"></script>
