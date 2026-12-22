@@ -153,7 +153,10 @@
     if (!model.serverConnected) showBanner("Connecting…", true);
     else if (!dev) showBanner("No sauna is set up yet.", true);
     else if (!dev.online) showBanner(`The sauna is offline${dev.last_seen ? ` (last seen ${ago(dev.last_seen)})` : ""}.`);
-    else if (!dev.panel || dev.panel.phase !== "connected") {
+    // The bridge only reports while someone is watching, so right after opening the app there is
+    // a moment with no report yet.
+    else if (!dev.panel) showBanner("Connecting to the sauna…", true);
+    else if (dev.panel.phase !== "connected") {
       const reason = dev.panel && dev.panel.last_reject === "no_door_switch" ? " (it reports no door switch)" :
         dev.panel && dev.panel.last_reject === "wrong_pin" ? " (wrong PIN)" : "";
       showBanner(`Can't reach the sauna's control panel${reason}.`);

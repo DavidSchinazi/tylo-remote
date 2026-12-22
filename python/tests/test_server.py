@@ -1,4 +1,5 @@
 import base64
+import datetime as dt
 import json
 import os
 import time
@@ -10,7 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from tylo_server.app import create_app
 from tylo_server.config import ServerConfig
 from tylo_server.firmware import FirmwareError, inspect_image
-from tylo_server.store import StateStore
+from tylo_server.store import AuditLog, StateStore
 
 DEVICE_TOKEN = "device-token-abcdefghijkl"
 PASSWORD = "admin-password"
@@ -92,13 +93,19 @@ def test_device_rejects_bad_token(client):
 def test_relay_state_and_commands(client):
     token = make_link(client, "Alice")
     with client.websocket_connect("/ws/device", headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}) as dev:
+        # Nobody is watching: the bridge is told so, and state it sends anyway is dropped.
+        assert dev.receive_json() == {"type": "watch", "on": False}
         dev.send_json({"type": "state", "state": {"mode": "off", "t_cur": 21.0}, "panel": {"phase": "connected"}, "fw": "1.0"})
         with client.websocket_connect("/ws/client") as ui:
             ui.send_json({"type": "auth", "token": token})
             hello = ui.receive_json()
             assert hello["type"] == "hello" and hello["role"] == "regular" and hello["devices"] == ["sauna1"]
             state = ui.receive_json()
-            assert state["online"] is True and state["state"]["mode"] == "off"
+            assert state["online"] is True and state["state"] is None and state["panel"] is None
+            # A phone is watching now: the bridge is asked for its state, which reaches the phone.
+            assert dev.receive_json() == {"type": "watch", "on": True}
+            dev.send_json({"type": "state", "state": {"mode": "off", "t_cur": 21.0}, "panel": {"phase": "connected"}})
+            assert ui.receive_json()["state"]["mode"] == "off"
 
             # Invalid command is refused by the server without reaching the device.
             ui.send_json({"type": "cmd", "id": 1, "op": "set_temp", "value": 500})
@@ -115,9 +122,32 @@ def test_relay_state_and_commands(client):
             dev.send_json({"type": "state", "state": {"mode": "on", "t_cur": 22.0}, "panel": {"phase": "connected"}})
             assert ui.receive_json()["state"]["mode"] == "on"
 
+        # The phone left: the bridge is told to stop, and the server forgets the sauna's state.
+        assert dev.receive_json() == {"type": "watch", "on": False}
+        device = client.get("/admin/api/status", headers=basic()).json()["devices"][0]
+        assert device["online"] is True and device["state"] is None and device["panel"] is None
+
     audit = client.get("/admin/api/status", headers=basic()).json()["audit"]
     commands = [e for e in audit if e["event"] == "command"]
     assert commands[0]["who"] == "Alice" and commands[0]["op"] == "set_mode" and commands[0]["ok"] is True
+    left = [e for e in audit if e["event"] == "client_disconnected"]
+    assert left[0]["who"] == "Alice" and left[0]["duration_s"] >= 0
+
+
+def test_audit_keeps_90_days(tmp_path):
+    audit = AuditLog(tmp_path)
+    now = dt.datetime(2026, 12, 21, 12, tzinfo=dt.UTC)
+    entries = {
+        "2026-08.jsonl": ["2026-08-30T10:00:00Z"],
+        "2026-09.jsonl": ["2026-09-20T10:00:00Z", "2026-09-22T13:00:00Z"],
+        "2026-12.jsonl": ["2026-12-20T10:00:00Z"],
+    }
+    for name, stamps in entries.items():
+        (tmp_path / "audit" / name).write_text("".join(json.dumps({"ts": t, "event": "x"}) + "\n" for t in stamps))
+    assert audit.prune(now) == 2  # 90 days before is 2026-09-22T12:00Z.
+    assert sorted(p.name for p in (tmp_path / "audit").iterdir()) == ["2026-09.jsonl", "2026-12.jsonl"]
+    assert "2026-09-22T13" in (tmp_path / "audit" / "2026-09.jsonl").read_text()
+    assert AuditLog(tmp_path, retention_days=0).prune(now + dt.timedelta(days=999)) == 0
 
 
 def test_client_with_bad_token_is_closed(client):
@@ -153,6 +183,7 @@ def test_firmware_upload_download_and_ota(client):
     # OTA to an offline device fails cleanly; to an online one it sends the message.
     assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.2.0"}, headers=basic()).status_code == 409
     with client.websocket_connect("/ws/device", headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}) as dev:
+        assert dev.receive_json() == {"type": "watch", "on": False}
         assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.2.0"}, headers=basic()).status_code == 200
         msg = dev.receive_json()
         assert msg["type"] == "ota" and msg["url"] == "/fw/0.2.0.bin" and len(msg["sha256"]) == 64
@@ -175,6 +206,7 @@ def test_ota_finishes_when_the_bridge_returns_with_the_new_version(client):
     )
     bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
     with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        assert dev.receive_json()["type"] == "watch"
         dev.send_json({"type": "hello", "fw": "0.2.0"})
         assert client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic()).status_code == 200
         dev.receive_json()
@@ -208,6 +240,7 @@ def test_ota_rollback_is_reported(client):
     )
     bearer = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
     with client.websocket_connect("/ws/device", headers=bearer) as dev:
+        assert dev.receive_json()["type"] == "watch"
         dev.send_json({"type": "hello", "fw": "0.2.0"})
         client.post("/admin/api/ota", json={"device": "sauna1", "version": "0.3.0"}, headers=basic())
         dev.receive_json()

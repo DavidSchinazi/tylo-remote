@@ -10,8 +10,20 @@ from .app import create_app
 from .config import ServerConfig
 
 
+class _QuietConnections(logging.Filter):
+    """Drops uvicorn's per-connection lines ("WebSocket /ws/client [accepted]", "connection open"),
+    which record client IP addresses. The audit log already records who connects, without IPs."""
+
+    NOISE = ("connection open", "connection closed", '"WebSocket ')
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        return not any(n in msg for n in self.NOISE)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("uvicorn.error").addFilter(_QuietConnections())
     config = ServerConfig.from_env()
     app = create_app(config)
     uvicorn.run(

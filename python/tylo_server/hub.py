@@ -1,4 +1,9 @@
-"""Relays state from devices (ESP32 bridges) to browsers, and commands back. See docs/messages.md."""
+"""Relays state from devices (ESP32 bridges) to browsers, and commands back. See docs/messages.md.
+
+Privacy: the server only holds sauna state while someone is watching (a phone or the admin with
+the app open). It tells each bridge with a "watch" message; while nobody watches, bridges send no
+state, the server drops any that arrives anyway, and it forgets what it had.
+"""
 
 from __future__ import annotations
 
@@ -81,6 +86,10 @@ class Device:
     def online(self) -> bool:
         return self.ws is not None
 
+    def forget(self) -> None:
+        """Drops everything the bridge reported about the sauna and itself."""
+        self.state = self.panel = self.rssi = self.sys = None
+
     def to_json(self) -> dict:
         return {
             "type": "state",
@@ -102,6 +111,7 @@ class Client:
     who: str
     role: str  # "regular" | "admin"
     token: str | None = None  # Access-link token, re-checked so revocation takes effect immediately.
+    since: float = field(default_factory=time.monotonic)
 
 
 @dataclass
@@ -120,6 +130,18 @@ class Hub:
     devices: dict[str, Device] = field(default_factory=dict)
     clients: set[Client] = field(default_factory=set)
     pending: dict[str, Pending] = field(default_factory=dict)
+
+    @property
+    def watched(self) -> bool:
+        return bool(self.clients)
+
+    async def _tell_devices_watch(self) -> None:
+        on = self.watched
+        for dev in self.devices.values():
+            if not on:
+                dev.forget()
+            if dev.ws is not None:
+                await self.send_to_device(dev.name, {"type": "watch", "on": on})
 
     def device(self, name: str) -> Device:
         if name not in self.devices:
@@ -141,6 +163,7 @@ class Hub:
             # dropped off and is only now back): it never started.
             dev.ota = {**dev.ota, "status": "failed", "detail": "the bridge reconnected before starting; try again"}
         self.audit.write("device_connected", device=name)
+        await self.send_to_device(name, {"type": "watch", "on": self.watched})
         await self.broadcast(dev.to_json())
 
     async def device_disconnected(self, name: str, ws: WebSocket) -> None:
@@ -160,6 +183,8 @@ class Hub:
         dev.last_seen = time.time()
         kind = msg.get("type")
         if kind == "state":
+            if not self.watched:
+                return  # Nobody asked for it (an older bridge, or a message already in flight).
             for key in ("state", "panel", "fw", "rssi", "sys"):
                 if key in msg:
                     setattr(dev, key, msg[key])
@@ -202,14 +227,28 @@ class Hub:
     # -- clients --------------------------------------------------------------------------------
 
     async def client_connected(self, client: Client) -> None:
+        first = not self.watched
         self.clients.add(client)
         self.audit.write("client_connected", who=client.who, role=client.role)
+        if first:
+            await self._tell_devices_watch()
         await client.ws.send_json({"type": "hello", "role": client.role, "who": client.who, "devices": sorted(self.devices)})
         for dev in self.devices.values():
             await client.ws.send_json(dev.to_json())
 
-    def client_disconnected(self, client: Client) -> None:
+    async def client_disconnected(self, client: Client) -> None:
+        await self._drop_client(client)
+
+    async def _drop_client(self, client: Client) -> None:
+        """Forgets a client (idempotent), and tells the bridges if nobody is left watching."""
+        if client not in self.clients:
+            return
         self.clients.discard(client)
+        self.audit.write(
+            "client_disconnected", who=client.who, role=client.role, duration_s=round(time.monotonic() - client.since)
+        )
+        if not self.watched:
+            await self._tell_devices_watch()
 
     async def client_command(self, client: Client, msg: dict) -> None:
         client_id = msg.get("id")
@@ -248,7 +287,7 @@ class Hub:
             try:
                 await client.ws.send_json(msg)
             except Exception:  # noqa: BLE001
-                self.clients.discard(client)
+                await self._drop_client(client)
 
     async def kick_tokens(self, valid_tokens: set[str]) -> None:
         """Closes client sockets whose access link was revoked or deleted."""
@@ -256,4 +295,4 @@ class Hub:
             if client.role == "regular" and client.token not in valid_tokens:
                 with contextlib.suppress(Exception):
                     await client.ws.close(code=4003)
-                self.clients.discard(client)
+                await self._drop_client(client)

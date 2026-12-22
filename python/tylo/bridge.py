@@ -63,6 +63,7 @@ class Bridge:
         self.token = token
         self._ws = None
         self._dirty = asyncio.Event()
+        self._watched = False  # Sends state only while the server says someone is watching.
 
     def _snapshot(self) -> dict:
         return {"type": "state", "state": self.client.state.to_json(), "panel": self.client.status.to_json(), "fw": VERSION}
@@ -80,8 +81,8 @@ class Bridge:
                     log.info("connected to %s", self.url)
                     backoff = 1.0
                     self._ws = ws
+                    self._watched = False
                     await ws.send(json.dumps({"type": "hello", "fw": VERSION}))
-                    await ws.send(json.dumps(self._snapshot()))
                     await asyncio.gather(self._pump_state(ws), self._read(ws))
             except (OSError, websockets.WebSocketException) as e:
                 log.warning("server connection lost: %s; retrying in %.0fs", e, backoff)
@@ -97,6 +98,8 @@ class Bridge:
             except TimeoutError:
                 pass
             self._dirty.clear()
+            if not self._watched:
+                continue
             # Coalesce bursts of updates (e.g. full state after login) into one message.
             await asyncio.sleep(max(0.0, 0.2 - (time.monotonic() - last_sent)))
             await ws.send(json.dumps(self._snapshot()))
@@ -108,7 +111,11 @@ class Bridge:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if msg.get("type") == "cmd":
+            if msg.get("type") == "watch":
+                self._watched = bool(msg.get("on"))
+                if self._watched:
+                    self._dirty.set()  # Whoever started watching needs the state now.
+            elif msg.get("type") == "cmd":
                 error = apply_command(self.client, msg.get("op"), msg.get("value"))
                 await ws.send(json.dumps({"type": "ack", "id": msg.get("id"), "ok": error is None, "error": error}))
             elif msg.get("type") == "ota":

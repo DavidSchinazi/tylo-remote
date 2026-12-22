@@ -33,6 +33,9 @@ esp_websocket_client_handle_t gClient = nullptr;
 volatile bool gConnected = false;
 volatile int64_t gConnectedAt = 0;
 volatile bool gNeedSnapshot = false;
+// Whether anyone (a phone or the admin) is looking. The server says so with a "watch" message;
+// until then, and whenever nobody is, the bridge sends no sauna state at all.
+volatile bool gWatched = false;
 std::mutex gSendMutex;
 std::string gRxBuf;
 
@@ -288,6 +291,11 @@ void OnMessage(const char* text, size_t len) {
     } else {
       panel::Submit(cmd);
     }
+  } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "watch")) {
+    bool on = cJSON_IsTrue(cJSON_GetObjectItem(msg, "on"));
+    if (on && !gWatched) { gNeedSnapshot = true; }  // Whoever just started watching needs the state now.
+    gWatched = on;
+    ESP_LOGI(kTag, "%s", on ? "watched: sending state" : "nobody watching: sending nothing");
   } else if (cJSON_IsString(type) && !strcmp(type->valuestring, "ota")) {
     const cJSON* version = cJSON_GetObjectItem(msg, "version");
     const cJSON* url = cJSON_GetObjectItem(msg, "url");
@@ -310,13 +318,14 @@ void OnEvent(void*, esp_event_base_t, int32_t id, void* data) {
       ESP_LOGI(kTag, "connected to server");
       gConnected = true;
       gConnectedAt = esp_timer_get_time();
-      gNeedSnapshot = true;
+      gWatched = false;  // Until the server says otherwise.
       break;
     case WEBSOCKET_EVENT_DISCONNECTED:
     case WEBSOCKET_EVENT_CLOSED:
       if (gConnected) { ESP_LOGW(kTag, "disconnected from server"); }
       gConnected = false;
       gConnectedAt = 0;
+      gWatched = false;
       break;
     case WEBSOCKET_EVENT_DATA:
       if (ev->op_code == 0x1 || (ev->op_code == 0x0 && !gRxBuf.empty())) {
@@ -364,6 +373,7 @@ void Task(void*) {
     }
     uint32_t changes = panel::ChangeCounter();
     bool changed = changes != last_changes;
+    if (!gWatched) { continue; }  // Nobody is looking: share nothing.
     // Coalesce bursts (the full state after login is dozens of datagrams) into one message.
     if (gNeedSnapshot || (changed && now - last_sent > kCoalesceUs) || now - last_sent > kHeartbeatUs) {
       gNeedSnapshot = false;

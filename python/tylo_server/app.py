@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import secrets
+import time
 from pathlib import Path
 
 import segno
@@ -54,7 +55,7 @@ class SecurityHeaders(BaseHTTPMiddleware):
 
 def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
     store = StateStore(config.data_dir)
-    audit = AuditLog(config.data_dir)
+    audit = AuditLog(config.data_dir, config.audit_days)
     hub = Hub(audit=audit)
     for name in config.device_tokens:
         hub.device(name)
@@ -181,7 +182,7 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
                 await ws.close(code=4002)
         finally:
             if client:
-                hub.client_disconnected(client)
+                await hub.client_disconnected(client)
 
     async def ws_device(ws: WebSocket) -> None:
         name = device_for_bearer(ws)
@@ -397,8 +398,15 @@ def create_app(config: ServerConfig, web_dir: Path = WEB_DIR) -> Starlette:
         return done(request)
 
     async def watch_revocations() -> None:
+        next_prune = time.monotonic() + 3600
         while True:
             await asyncio.sleep(5)
+            if time.monotonic() > next_prune:
+                next_prune = time.monotonic() + 3600
+                try:
+                    audit.prune()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("audit pruning failed: %s", e)
             try:
                 valid = {x.token for x in store.state.access_links if not x.revoked}
                 await hub.kick_tokens(valid)

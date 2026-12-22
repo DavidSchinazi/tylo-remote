@@ -204,14 +204,53 @@ class StateStore:
 
 
 class AuditLog:
-    """Append-only JSON lines, one file per month: audit/YYYY-MM.jsonl."""
+    """Append-only JSON lines, one file per month: audit/YYYY-MM.jsonl.
 
-    def __init__(self, data_dir: Path):
+    Entries older than retention_days are deleted by prune() (0 keeps everything).
+    """
+
+    def __init__(self, data_dir: Path, retention_days: int = 90):
         self.dir = data_dir / "audit"
         self.dir.mkdir(parents=True, exist_ok=True)
+        self.retention_days = retention_days
         self.last_seen: dict[str, str] = {}
         self._lock = threading.Lock()
+        self.prune()
         self._load_last_seen()
+
+    def prune(self, now: dt.datetime | None = None) -> int:
+        """Deletes entries older than the retention period. Returns how many were removed."""
+        if self.retention_days <= 0:
+            return 0
+        now = now or dt.datetime.now(dt.UTC)
+        cutoff = (now - dt.timedelta(days=self.retention_days)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        removed = 0
+        with self._lock:
+            for path in self._files():
+                if path.stem >= cutoff[:7]:
+                    # This month or later: only the cutoff month can hold expired entries.
+                    if path.stem > cutoff[:7]:
+                        continue
+                    lines = path.read_text().splitlines(keepends=True)
+                    keep = [ln for ln in lines if self._ts(ln) >= cutoff]
+                    if len(keep) != len(lines):
+                        removed += len(lines) - len(keep)
+                        tmp = path.with_suffix(".tmp")
+                        tmp.write_text("".join(keep))
+                        os.replace(tmp, path)
+                else:
+                    removed += sum(1 for _ in path.open())
+                    path.unlink()
+        if removed:
+            log.info("audit: deleted %d entries older than %d days", removed, self.retention_days)
+        return removed
+
+    @staticmethod
+    def _ts(line: str) -> str:
+        try:
+            return str(json.loads(line).get("ts", ""))
+        except json.JSONDecodeError:
+            return ""
 
     def _files(self) -> list[Path]:
         return sorted(self.dir.glob("*.jsonl"))

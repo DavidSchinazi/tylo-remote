@@ -18,6 +18,7 @@ class ServerConfig:
     data_dir: Path
     dev: bool  # Allows cookies over plain HTTP (local development only).
     forwarded_allow_ips: str
+    audit_days: int = 90  # Audit entries older than this are deleted; 0 keeps them forever.
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> ServerConfig:
@@ -46,4 +47,5 @@ class ServerConfig:
             data_dir=Path(env.get("TYLO_DATA", "/data")),
             dev=dev,
             forwarded_allow_ips=env.get("TYLO_FORWARDED_ALLOW_IPS", "*"),
+            audit_days=int(env.get("TYLO_AUDIT_DAYS", "90")),
         )

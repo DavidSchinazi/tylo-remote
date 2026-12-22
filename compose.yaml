@@ -12,7 +12,9 @@ services:
       - "${TYLO_PUBLISH:-127.0.0.1:8780}:8780"
     volumes:
       - "${TYLO_DATA_DIR:?set by tools/deploy.py}:/data"
+    # The container logs little (no requests, no connections), so a small cap is plenty.
     logging:
       driver: local
       options:
-        max-size: 10m
+        max-size: 1m
+        max-file: "2"

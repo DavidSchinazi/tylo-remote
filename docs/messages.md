@@ -13,7 +13,7 @@ Bridge to server:
 | type | fields | when |
 | --- | --- | --- |
 | `hello` | `fw` | after connecting |
-| `state` | `state`, `panel`, `fw`, `rssi`, `sys` (`uptime_s`, `heap_free`, `heap_min`, `reset_reason`) | after connecting, on every change (coalesced), and at least once a minute. Always a full snapshot. |
+| `state` | `state`, `panel`, `fw`, `rssi`, `sys` (`uptime_s`, `heap_free`, `heap_min`, `reset_reason`) | **only while watched** (see `watch`): right away when watching starts, then on every change (coalesced) and at least once a minute. Always a full snapshot. |
 | `ack` | `id`, `ok`, `error` | for each `cmd`. `ok` means sent to the panel, not that the panel accepted it: watch `state`. |
 | `ota_status` | `status` (`starting`, `downloading`, `rebooting`, `failed`), `version`, `detail`, `progress` (%) | during an update |
 | `log` | `msg` | optional diagnostics |
@@ -22,8 +22,14 @@ Server to bridge:
 
 | type | fields |
 | --- | --- |
+| `watch` | `on` (bool): whether anyone (a phone or the admin) has the app open. Sent right after the bridge connects and whenever that changes. |
 | `cmd` | `id` (string), `op`, `value`: see the ops below |
 | `ota` | `version`, `url` (path on the server, e.g. `/fw/0.2.0.bin`), `sha256`, `size` |
+
+While nobody is watching, the bridge sends no `state` at all: only WebSocket pings cross the
+connection, plus `hello`, and `ota_status` during an update. The server drops any `state` that
+arrives unwatched, and forgets the last one when the last viewer leaves, so it never holds the
+sauna's state when nobody is looking at it.
 
 `state.state` is the sauna:
 

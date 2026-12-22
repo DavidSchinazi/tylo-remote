@@ -27,11 +27,12 @@ temporary `.deploy.env` used to pass them is deleted after each run.
 - **WebSockets**: allow the `Upgrade` for `/ws/client` and `/ws/device`, with an idle/read
   timeout above 60 s (the server pings every 30 s; the bridge every 20 s).
 - **Headers**: pass `Host`, and set `X-Forwarded-For` and `X-Forwarded-Proto: https`. The admin
-  login refuses to set its cookie over plain HTTP, and the audit log records the client IP from
+  login refuses to set its cookie over plain HTTP, and the audit log records admin logins' IP from
   `X-Forwarded-For`. The container trusts these headers from any address
   (`TYLO_FORWARDED_ALLOW_IPS`, default `*`), so don't publish port 8780 publicly.
-- **Logs**: don't log request paths under `/a/`: they contain access-link tokens. The container
-  itself doesn't log access lines.
+- **Logs**: don't log request paths under `/a/`: they contain access-link tokens. Better, turn the
+  access log off for the site (`access_log off;` in nginx): the audit log already records who did
+  what. The container itself logs no requests or connections.
 - **Uploads**: allow request bodies of at least 4 MB on `/admin/firmware` (firmware images are ~1 MB).
 - **Reloads and restarts** (nginx): the bridge's WebSocket never closes on its own, so after a
   reload the old worker holding it lingers indefinitely with the old config, and a stop waits for
