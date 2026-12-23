@@ -239,9 +239,9 @@
     $("v-unit").textContent = unitPref() === "auto" ? `Sauna default (${unitLabel()})` : unitPref() === "F" ? "Fahrenheit" : "Celsius";
     $("v-time").textContent = fmtDuration(s.bath_time_min);
     const light = $("sw-light");
-    if (pendingOp !== "set_light") light.checked = !!s.light;
+    light.checked = shownLight();
     light.disabled = !usable;
-    light.parentElement.classList.toggle("pending", pendingOp === "set_light");
+    light.parentElement.classList.toggle("pending", light.checked !== !!s.light);
 
     // Favorites
     const favs = s.favorites || [];
@@ -308,7 +308,33 @@
 
   $("btn-on").onclick = () => { if (st().mode !== "on") command("set_mode", "on"); };
   $("btn-off").onclick = () => { if (st().mode !== "off") command("set_mode", "off"); };
-  $("sw-light").onchange = (e) => command("set_light", e.target.checked);
+
+  // The light switch stays where the user put it until the panel reports the change. The ack only
+  // says the bridge passed the command on, so the state we have right after it is still the old
+  // one: showing that would make the switch jump back and forth.
+  const LIGHT_SETTLE_MS = 1500;  // Ignore reports this soon after a tap: with quick taps they lag.
+  const LIGHT_GIVE_UP_MS = 5000;  // Not confirmed by then: show what the panel says.
+  let wantedLight = null;  // {value, at} of the last tap, until it settles.
+  function shownLight() {
+    const actual = !!st().light;
+    if (!wantedLight) return actual;
+    const age = Date.now() - wantedLight.at;
+    if (age >= LIGHT_GIVE_UP_MS || (age >= LIGHT_SETTLE_MS && actual === wantedLight.value)) {
+      wantedLight = null;
+      return actual;
+    }
+    return wantedLight.value;
+  }
+  $("sw-light").onchange = (e) => {
+    const wanted = { value: e.target.checked, at: Date.now() };
+    wantedLight = wanted;
+    send("set_light", wanted.value, (ok) => {
+      if (!ok && wantedLight === wanted) wantedLight = null;
+    });
+    render();
+    setTimeout(render, LIGHT_SETTLE_MS + 50);
+    setTimeout(render, LIGHT_GIVE_UP_MS + 50);
+  };
 
   document.querySelectorAll(".tabbar button").forEach((b) => {
     b.onclick = () => {
