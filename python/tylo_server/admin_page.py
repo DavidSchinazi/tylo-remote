@@ -1,4 +1,7 @@
-"""Server-rendered HTML for the landing, login and admin pages. Deliberately plain: no JavaScript."""
+"""Server-rendered HTML for the landing, login and admin pages. Deliberately plain.
+
+The only JavaScript is web/localtime.js, which shows times in the browser's time zone.
+"""
 
 from __future__ import annotations
 
@@ -49,6 +52,11 @@ def login(secure: bool, error: str | None = None) -> str:
         "<input type=password name=password placeholder=Password autofocus autocomplete=current-password> "
         "<button>Log in</button></form>",
     )
+
+
+def _time(ts: str) -> str:
+    """A UTC timestamp, which localtime.js turns into the browser's time zone."""
+    return f'<time datetime="{escape(ts)}">{escape(ts)}</time>'
 
 
 def _ago(ts: float | str | None) -> str:
@@ -134,7 +142,7 @@ def dashboard(ctx: dict) -> str:
     parts.append("<h2>Firmware</h2><table><tr><th>Version</th><th>Size</th><th>Uploaded</th><th>SHA-256</th></tr>")
     for f in reversed(ctx["firmware"]):
         parts.append(
-            f"<tr><td>{escape(f['version'])}</td><td>{f['size'] // 1024} KiB</td><td>{escape(f['uploaded'])}</td>"
+            f"<tr><td>{escape(f['version'])}</td><td>{f['size'] // 1024} KiB</td><td>{_time(f['uploaded'])}</td>"
             f"<td><code>{escape(f['sha256'][:16])}…</code></td></tr>"
         )
     parts.append(
@@ -142,12 +150,14 @@ def dashboard(ctx: dict) -> str:
         "<input type=file name=file accept=.bin required> <button>Upload</button></form></p>"
     )
 
-    parts.append("<h2>Audit log</h2><table><tr><th>Time (UTC)</th><th>Event</th><th>Who</th><th>Details</th></tr>")
+    parts.append(
+        "<h2>Audit log</h2><table><tr><th>Time (<span class=tz>UTC</span>)</th><th>Event</th><th>Who</th><th>Details</th></tr>"
+    )
     for e in ctx["audit"]:
         details = {k: v for k, v in e.items() if k not in ("ts", "event", "who")}
         parts.append(
-            f"<tr><td>{escape(e.get('ts', ''))}</td><td>{escape(e.get('event', ''))}</td><td>{escape(str(e.get('who', '')))}</td>"
+            f"<tr><td>{_time(e.get('ts', ''))}</td><td>{escape(e.get('event', ''))}</td><td>{escape(str(e.get('who', '')))}</td>"
             f"<td><code>{escape(json.dumps(details, ensure_ascii=False))}</code></td></tr>"
         )
-    parts.append("</table>")
+    parts.append('</table><script src="/static/localtime.js"></script>')
     return _page("Admin", "".join(parts))

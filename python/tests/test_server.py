@@ -337,3 +337,12 @@ def test_admin_page_shows_last_control(client):
     links = client.get("/admin/api/status", headers=basic()).json()["links"]
     assert links[0]["label"] == "Alice" and links[0]["last_control"]
     assert "<th>Last control</th>" in client.get("/admin", headers=basic()).text
+
+
+def test_admin_page_times_can_be_shown_in_local_time(client):
+    make_link(client, "Alice")
+    page = client.get("/admin", headers=basic()).text
+    ts = client.get("/admin/api/status", headers=basic()).json()["audit"][0]["ts"]
+    assert f'<time datetime="{ts}">{ts}</time>' in page  # UTC until the script converts it.
+    assert '<script src="/static/localtime.js"></script>' in page
+    assert client.get("/static/localtime.js").status_code == 200
