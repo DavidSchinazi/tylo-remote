@@ -21,6 +21,22 @@ Needs Docker with the compose plugin on the server, and SSH access to it from yo
 Secrets reach the container as environment variables (`TYLO_ADMIN_PASSWORD`, `TYLO_DEVICES`). The
 temporary `.deploy.env` used to pass them is deleted after each run.
 
+## With the published image
+
+CI builds the server image for every push to `main` and publishes it for x86-64 Linux as
+`ghcr.io/davidschinazi/tylo-remote`, tagged `latest` and with the full commit hash. It contains only
+the code in this repository; your settings are passed in when it starts:
+
+```bash
+docker run -d --name tylo-remote --restart unless-stopped \
+  -p 127.0.0.1:8780:8780 -v tylo-remote-data:/data --env-file tylo.env \
+  ghcr.io/davidschinazi/tylo-remote:latest
+```
+
+`tylo.env` holds `TYLO_PUBLIC_URL=https://<domain>`, `TYLO_ADMIN_PASSWORD=<password>` and
+`TYLO_DEVICES={"sauna1": "<the bridge's token>"}`; keep it private. `make deploy` doesn't use this
+image: it builds your working copy.
+
 ## What the front door must do
 
 - Terminate TLS for your domain and proxy everything to `http://127.0.0.1:8780`.

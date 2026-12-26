@@ -14,7 +14,7 @@ RUN pip install -r /tmp/requirements.txt
 
 COPY python ./python
 COPY web ./web
-RUN pip install --no-deps . && mkdir -p /data
+RUN pip install --no-deps . && mkdir -p /data && chown 10001:10001 /data
 
 ENV TYLO_WEB=/app/web TYLO_DATA=/data TYLO_LISTEN=0.0.0.0:8780
 # compose.yaml runs this as the owner of the host's data directory, so you can edit its files.
