@@ -12,16 +12,21 @@ Needs Docker with the compose plugin on the server, and SSH access to it from yo
 2. `make deploy`. Over SSH it:
    - creates the data directory (`server.data_dir`, default `~/tylo-remote-data`), owned by your
      SSH user;
-   - builds the image on the server (no registry involved);
+   - downloads the image that CI published for your current commit. The commit has to be on
+     GitHub's `main`; if CI is still building, it waits;
    - starts the container with `restart: unless-stopped`, publishing port 8780 on
      `server.listen` (default `127.0.0.1:8780`, i.e. only reachable by the front door on the same host).
 3. `make logs` follows the logs. `uv run python tools/deploy.py ps` (or any other `docker compose`
    arguments) runs against the same project.
 
+To go back to an earlier version, `make deploy COMMIT=<commit>`. To run something CI hasn't built,
+such as uncommitted changes or a fork without CI, `make deploy-local` builds your working copy on
+the server.
+
 Secrets reach the container as environment variables (`TYLO_ADMIN_PASSWORD`, `TYLO_DEVICES`). The
 temporary `.deploy.env` used to pass them is deleted after each run.
 
-## With the published image
+## Without `make deploy`
 
 CI builds the server image for every push to `main` and publishes it for x86-64 Linux as
 `ghcr.io/davidschinazi/tylo-remote`, tagged `latest` and with the full commit hash. It contains only
@@ -34,8 +39,7 @@ docker run -d --name tylo-remote --restart unless-stopped \
 ```
 
 `tylo.env` holds `TYLO_PUBLIC_URL=https://<domain>`, `TYLO_ADMIN_PASSWORD=<password>` and
-`TYLO_DEVICES={"sauna1": "<the bridge's token>"}`; keep it private. `make deploy` doesn't use this
-image: it builds your working copy.
+`TYLO_DEVICES={"sauna1": "<the bridge's token>"}`; keep it private.
 
 ## What the front door must do
 

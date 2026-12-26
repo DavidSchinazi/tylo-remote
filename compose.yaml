@@ -1,9 +1,9 @@
 # Used by `make deploy` (tools/deploy.py), which fills in the variables below from config.local.yaml
-# and the server, then runs `docker --host ssh://<server> compose up -d --build`. See docs/deploy.md.
+# and the server, then runs `docker --host ssh://<server> compose up -d`. See docs/deploy.md.
 services:
   tylo:
-    build: .
-    image: tylo-remote:latest
+    build: .  # Only used by `make deploy-local`.
+    image: "${TYLO_IMAGE:-tylo-remote:latest}"
     restart: unless-stopped
     env_file: .deploy.env
     # Run as the SSH user who owns the data directory, so its files stay editable on the host.

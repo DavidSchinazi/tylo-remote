@@ -49,7 +49,7 @@ a real or emulated panel.
    device token from `uv run tylo-config gen-token`, panel PIN if any, Wi-Fi networks).
    `config.local.yaml` is gitignored and is the only file with secrets.
 2. Put an HTTPS front door in front of the container: see [docs/deploy.md](docs/deploy.md).
-3. `make deploy` builds and starts the container on the server over SSH.
+3. `make deploy` starts the container on the server over SSH, from the image CI published.
 4. `make fw-upload` flashes the ATOM Matrix over USB (once; later updates go over the air from
    the admin page).
 5. Plug the ATOM Matrix in near the sauna panel: see [docs/install-checklist.md](docs/install-checklist.md).
